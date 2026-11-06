@@ -5,7 +5,27 @@ import { createLeadAlertQualifier } from '../src/services/leadAlertQualification
 const event = (text, orgId = 'org-a', phone = '919111111111') => ({ orgId, phone, text });
 
 test('greetings, isolated price questions, media, and negation do not alert', () => {
-  for (const text of ['hi','hello','good morning','price?','rate kya hai?','catalogue please','', 'not interested in ordering 20 pieces', 'do not call me', 'call mat karo', 'stop', 'just browsing']) {
+  for (const text of [
+    'hi',
+    'hello',
+    'good morning',
+    'price?',
+    'rate kya hai?',
+    'catalogue please',
+    '',
+    'not interested in ordering 20 pieces',
+    'do not call me',
+    'call mat karo',
+    'stop',
+    'just browsing',
+    'nahi lena hai',
+    'abhi nahi chahiye',
+    'soch ke batata hu',
+    'ok, kal batata hu',
+    'Hi, rate today?',
+    'Hi, want info today',
+    'Hi, price for 1 piece?'
+  ]) {
     const q = createLeadAlertQualifier();
     assert.equal(q.evaluate(event(text)).shouldAlert, false, text);
   }
