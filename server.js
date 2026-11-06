@@ -34,6 +34,7 @@ import { authenticate, requireRole } from './src/middleware/authMiddleware.js';
 import { requireCatalogManager, requireConversationAccess } from './src/middleware/catalogAccess.js';
 import { baileysManager } from './src/integrations/whatsapp/baileysManager.js';
 import { attachIncomingCallAlerts } from './src/integrations/whatsapp/incomingCallAlert.js';
+import { DistributedLockService } from './src/services/distributedLockService.js';
 import {
   backupSessionToSupabase,
   debouncedBackupSession,
@@ -533,8 +534,11 @@ async function syncWebsiteProducts(orgId, websiteUrl, activeSock = null, rawRemo
 async function handleOrgIncomingMessage(orgId, msg, activeSock) {
   if (!msg || !msg.message) return;
 
-  // 1. Processed message ID deduplication with 24-hour TTL
+  // 1. Distributed processed message ID deduplication with 24-hour TTL
   if (msg.key && msg.key.id) {
+    const lockKey = `inbound_msg:${orgId}:${msg.key.id}`;
+    const locked = await DistributedLockService.acquireLock(lockKey, orgId, 86400);
+    if (!locked) return; // Already processed across workers
     const now = Date.now();
     const inboundKey = JSON.stringify([orgId, msg.key.remoteJid || '', msg.key.id]);
     const seenAt = inboundMsgIdTimestamps.get(inboundKey);
@@ -620,13 +624,14 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
 
   // Fetch fresh organization configuration from Supabase
   let freshOrg = null;
-  if (supabaseAdmin) {
+  const isOrgUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId);
+  if (supabaseAdmin && isOrgUuid) {
     try {
       const { data } = await supabaseAdmin.from('organizations').select('*').eq('id', orgId).maybeSingle();
       freshOrg = data;
     } catch (e) {}
   }
-  if (!freshOrg && !supabaseAdmin) {
+  if (!freshOrg) {
     try { freshOrg = db.findById('organizations', orgId); } catch (e) {}
   }
   if (!freshOrg) {
@@ -697,10 +702,11 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
         if (sentToBuyer?.key?.id) botSentMsgIds.add(sentToBuyer.key.id);
 
         if (supabaseAdmin) {
+          const candidates = candidatePhones(ownerCmd.targetPhone);
           const { data: conv } = await supabaseAdmin.from('conversations')
             .select('id')
             .eq('org_id', orgId)
-            .ilike('buyer_phone', `%${ownerCmd.targetPhone.slice(-10)}`)
+            .in('buyer_phone', candidates)
             .maybeSingle();
           if (conv?.id) {
             await supabaseAdmin.from('messages').insert({
@@ -798,10 +804,11 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
 
       if (supabaseAdmin) {
         try {
+          const candidates = candidatePhones(senderPhone);
           const { data: conv } = await supabaseAdmin.from('conversations')
             .select('id')
             .eq('org_id', orgId)
-            .ilike('buyer_phone', `%${senderPhone.slice(-10)}`)
+            .in('buyer_phone', candidates)
             .maybeSingle();
           if (conv?.id) {
             await supabaseAdmin.from('messages').insert({
@@ -836,7 +843,7 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
         const noteLine = `[Live Update ${timestamp}]: ${updateText}`;
         let updatedKnowledge = noteLine;
         let existing = freshOrg.website_knowledge || '';
-        if (supabaseAdmin) {
+        if (supabaseAdmin && isOrgUuid) {
           const { data: curOrg } = await supabaseAdmin.from('organizations').select('website_knowledge').eq('id', orgId).maybeSingle();
           existing = curOrg?.website_knowledge || freshOrg.website_knowledge || '';
           updatedKnowledge = existing ? `${existing}\n${noteLine}` : noteLine;
@@ -870,7 +877,7 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
   if (isFounderControl && /^(manual|mannual|manul|pause|stop|off|automatic|automoatic|automtic|auto|start|resume|on)$/.test(cmd)) {
     const enabled = /^(automatic|automoatic|automtic|auto|start|resume|on)$/.test(cmd);
     try {
-      if (supabaseAdmin) {
+      if (supabaseAdmin && isOrgUuid) {
         const { error } = await supabaseAdmin.from('organizations').update({ wa_auto_reply: enabled }).eq('id', orgId);
         if (error) throw error;
       } else {
@@ -1094,7 +1101,7 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
           }
           try { db.insert('products', lastChange.product); } catch (ie) {}
         } else if (lastChange.action === 'knowledge') {
-          if (supabaseAdmin) {
+          if (supabaseAdmin && isOrgUuid) {
             const { error } = await supabaseAdmin.from('organizations').update({
               website_knowledge: lastChange.oldKnowledge,
               updated_at: new Date().toISOString()
@@ -1840,10 +1847,11 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
     if (!rawRemote.includes('@g.us') && !rawRemote.includes('broadcast') && recipientPhone !== botPhone && !isSelfChat) {
       try {
         if (supabaseAdmin) {
+          const candidates = candidatePhones(recipientPhone);
           await supabaseAdmin.from('conversations').update({
             mode: 'human',
             updated_at: new Date().toISOString()
-          }).eq('org_id', orgId).ilike('buyer_phone', `%${recipientPhone.slice(-10)}`);
+          }).eq('org_id', orgId).in('buyer_phone', candidates);
           await takeoverCustomer({
             orgId,
             buyerPhone: recipientPhone,
@@ -1885,7 +1893,7 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
       let sbConvId = null;
       let sLead = null;
 
-      if (supabaseAdmin) {
+      if (supabaseAdmin && isOrgUuid) {
         try {
           // Atomic & Idempotent Quota Reservation + Lead Upsert
           const { data: leadRows, error: leadRpcErr } = await supabaseAdmin.rpc('reserve_and_create_lead', {
@@ -1918,13 +1926,13 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
           };
 
           let existingConv = null;
-          const phoneSearch = senderPhone && senderPhone.length >= 10 ? senderPhone.slice(-10) : senderPhone;
-          if (phoneSearch && phoneSearch.length >= 4) {
+          const candidates = candidatePhones(senderPhone);
+          if (candidates.length > 0) {
             const { data } = await supabaseAdmin
               .from('conversations')
               .select('id, mode')
               .eq('org_id', orgId)
-              .ilike('buyer_phone', `%${phoneSearch}`)
+              .in('buyer_phone', candidates)
               .order('updated_at', { ascending: false })
               .limit(1)
               .maybeSingle();
@@ -1992,6 +2000,18 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
           addLog(`Database sync error: ${dbErr.message}`);
           return;
         }
+      } else {
+        sLead = {
+          id: 'test_lead_' + senderPhone,
+          buyer_name: pushName,
+          buyer_phone: senderPhone,
+          quota_admitted: true
+        };
+        const isOrgAutoReplyOff = freshOrg && freshOrg.wa_auto_reply === false;
+        if (isOrgAutoReplyOff) {
+          addLog(`[AI Muted] Auto reply is disabled for organization ${freshOrg.name || orgId}.`);
+          return;
+        }
       }
 
     // A greeting, lone price question, or unknown voice note is not enough
@@ -2001,7 +2021,7 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
       const qualified = leadAlertQualifier.evaluate({ orgId, phone: senderPhone, text: buyerWrittenText });
       if (qualified.shouldAlert) {
         const kind = qualified.reason === 'human_request' ? 'human_request' : 'hot_lead';
-        const allowed = await shouldSendAlert({ orgId, buyerPhone: senderPhone, kind, cooldownMs: DEFAULT_HOT_COOLDOWN_MS, supabaseAdmin });
+        const allowed = await shouldSendAlert({ orgId, buyerPhone: senderPhone, kind, cooldownMs: DEFAULT_HOT_COOLDOWN_MS, supabaseAdmin: (supabaseAdmin && isOrgUuid ? supabaseAdmin : null) });
         if (allowed) {
           const title = kind === 'human_request' ? 'Human assistance requested' :
             qualified.reason === 'purchase_intent' ? 'Purchase or booking interest' : 'Buyer interest with details';
@@ -2012,7 +2032,7 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
             `⚡ *WhatsApp:* https://wa.me/${senderPhone}\n` +
             `✋ *To take over:* Send \`TAKE ${senderPhone}\``;
           const sent = await sendOwnerAlert(activeSock, ownerTarget, text);
-          if (sent) await recordAlertSent({ orgId, buyerPhone: senderPhone, kind, supabaseAdmin });
+          if (sent) await recordAlertSent({ orgId, buyerPhone: senderPhone, kind, supabaseAdmin: (supabaseAdmin && isOrgUuid ? supabaseAdmin : null) });
         }
       }
     }
@@ -3459,7 +3479,8 @@ async function handleIncomingWhatsAppMessage(msg) {
   try {
     const org = db.findOne('organizations', () => true);
     if (org) {
-      let dbLead = db.findOne('leads', (l) => l.buyer_phone && l.buyer_phone.endsWith(phoneDigits.slice(-10)));
+      const candidates = candidatePhones(phoneDigits);
+      let dbLead = db.findOne('leads', (l) => l.buyer_phone && candidates.includes(l.buyer_phone));
       if (!dbLead) {
         dbLead = db.insert('leads', {
           organization_id: org.id,
@@ -4648,7 +4669,9 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   addLog(`Leadsy WhatsApp AI Server running at http://localhost:${PORT}`);
   initCatalogKnowledge();
   initSupabaseWorker();
-  // Unattended website sync is disabled until imports support conflict review.
+  // Unattended 24-hour website sync is disabled per launch audit requirements.
+  // Catalogue modifications must always pass through the non-destructive preview and confirmation workflow.
+  addLog('[Website Sync] Unattended background sync disabled; imports must be verified via catalogue admin preview.');
 
   // 24/7 Cloud Keep-Alive Self-Ping (Runs every 8 mins to prevent cloud host spin-down)
   const KEEP_ALIVE_URL = process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_API_URL || 'https://martflow-whatsapp-ai-sales-agent.onrender.com';

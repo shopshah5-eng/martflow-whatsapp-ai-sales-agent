@@ -679,7 +679,7 @@
             <h1 class="text-xl lg:text-2xl font-bold text-slate-900 tracking-tight">AI Knowledge Base & Catalog</h1>
             <p class="text-xs text-slate-500 mt-0.5">View your product catalogue. Your authorized agency manages product details.</p>
           </div>
-          <button id="btnQuickAddSku" onclick="openQuickAddModal()" class="text-xs font-semibold px-3.5 py-2 bg-[#087F5B] text-white rounded-lg hover:bg-[#066548] shadow-sm transition">
+          <button id="btnQuickAddSku" onclick="openQuickAddModal()" class="hidden text-xs font-semibold px-3.5 py-2 bg-[#087F5B] text-white rounded-lg hover:bg-[#066548] shadow-sm transition">
             + Quick Add SKU
           </button>
         </div>
@@ -728,7 +728,7 @@
           </div>
         </div>
 
-        <p class="text-xs text-slate-500">Catalogue setup is managed by your authorized agency. File imports and attachments are temporarily unavailable; authorized managers can add product details manually.</p>
+        <p id="catalogAgencyNoticeText" class="text-xs text-slate-500">Catalogue setup is managed by your authorized agency. File imports and attachments are temporarily unavailable; authorized managers can add product details manually.</p>
         <!-- UPLOAD DROPZONE (disabled until private file handling is available) -->
         <div id="catalogDropzone" onclick="document.getElementById('catalogFileInput').click()" ondragover="event.preventDefault(); this.classList.add('border-[#087F5B]', 'bg-emerald-50/20');" ondragleave="this.classList.remove('border-[#087F5B]', 'bg-emerald-50/20');" ondrop="handleCatalogDrop(event)" class="cursor-pointer bg-white border-2 border-dashed border-gray-300 rounded-xl p-6 lg:p-8 text-center hover:border-[#087F5B] transition shadow-sm">
           <input type="file" id="catalogFileInput" accept=".pdf,.xlsx,.xls,.csv" multiple class="hidden" onchange="handleCatalogFileSelected(event)">
@@ -801,7 +801,7 @@
                   <th id="thColProductSpecs" class="py-3 px-4">Specifications / Details</th>
                   <th class="py-3 px-4">Price Spec</th>
                   <th class="py-3 px-4">Brochure PDF</th>
-                  <th class="py-3 px-4 text-right">Actions</th>
+                  <th id="thColCatalogActions" class="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody id="catalogTableBody" class="divide-y divide-gray-100">
@@ -2891,6 +2891,7 @@
       setHidden('dashExecutiveBanner', isAdmin);
       setHidden('btnSimLead', !isAdmin);
       setHidden('cardManagedAiKnowledge', catalogCanManage);
+      setHidden('catalogAgencyNoticeText', catalogCanManage);
       setHidden('btnQuickAddSku', !catalogCanManage);
       setHidden('btnClearCatalog', true); // Bulk replacement is intentionally unavailable.
       // Private asset uploads and bulk replacement are unavailable until their
@@ -3899,9 +3900,11 @@
         }
 
         const isAdmin = catalogCanManage;
+        const thActions = document.getElementById('thColCatalogActions');
+        if (thActions) thActions.style.display = isAdmin ? '' : 'none';
 
         if (prods.length === 0) {
-          if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center py-12 text-slate-400 font-medium">No products in the catalogue yet. Contact your agency for setup.</td></tr>';
+          if (tbody) tbody.innerHTML = `<tr><td colspan="${isAdmin ? 7 : 6}" class="text-center py-12 text-slate-400 font-medium">No products in the catalogue yet. Contact your agency for setup.</td></tr>`;
           return;
         }
 
@@ -3912,7 +3915,6 @@
           const imgHtml = '<div class="w-10 h-10 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center text-xs">📦</div>';
           const pdfHtml = '<span class="text-slate-400 text-[11px]">Unavailable</span>';
           const productId = /^[A-Za-z0-9_-]+$/.test(String(p.id)) ? String(p.id) : '';
-
 
           return `
             <tr class="border-b border-gray-100 hover:bg-slate-50 transition text-xs">
@@ -3928,17 +3930,18 @@
                 <span class="opacity-0 group-hover:opacity-100 text-[10px] text-indigo-500 ml-1">✎</span>
               </td>
               <td class="py-3 px-4">${pdfHtml}</td>
+              ${isAdmin ? `
               <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-                ${isAdmin && productId ? `<button onclick="openEditProductModal('${productId}')" class="text-indigo-600 hover:text-indigo-800 font-semibold p-1 hover:bg-indigo-50 rounded transition text-xs inline-flex items-center gap-1">
+                ${productId ? `<button onclick="openEditProductModal('${productId}')" class="text-indigo-600 hover:text-indigo-800 font-semibold p-1 hover:bg-indigo-50 rounded transition text-xs inline-flex items-center gap-1">
                   <span>✎</span>
                   <span>Edit</span>
                 </button>` : ''}
-                ${isAdmin && productId ? `
+                ${productId ? `
                 <button onclick="deleteCatalogProduct('${productId}')" class="text-rose-600 hover:text-rose-800 font-semibold p-1 hover:bg-rose-50 rounded transition text-xs inline-flex items-center gap-1">
                   <span>🗑️</span>
                   <span>Delete</span>
                 </button>` : ''}
-              </td>
+              </td>` : ''}
             </tr>
           `;
         }).join('');

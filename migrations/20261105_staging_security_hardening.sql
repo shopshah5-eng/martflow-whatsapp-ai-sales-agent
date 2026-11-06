@@ -122,7 +122,7 @@ DROP POLICY IF EXISTS catalog_managers_no_leads ON public.leads;
 CREATE POLICY catalog_managers_no_leads ON public.leads AS RESTRICTIVE
   FOR SELECT TO authenticated
   USING (
-    NOT public.user_has_catalog_grant(auth.uid(), COALESCE(public.leads.org_id, public.leads.organization_id))
+    NOT public.user_has_catalog_grant(auth.uid(), public.leads.org_id)
   );
 
 

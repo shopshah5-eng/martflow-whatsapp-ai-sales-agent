@@ -1,3 +1,4 @@
+import { DistributedLockService } from '../../services/distributedLockService.js';
 import { repository } from '../../db/repository.js';
 
 // Best-effort event deduplication within this process, shared by both socket
@@ -42,13 +43,16 @@ export async function alertOnIncomingCall({ orgId, socket, call, getOrganization
   if (!orgId || !socket || typeof socket.sendMessage !== 'function' || !call || call.status !== 'offer' || call.isGroup || call.offline) return { sent: false, reason: 'not_live_direct_offer' };
   if (typeof call.id !== 'string' || !call.id || call.id.length > 256) return { sent: false, reason: 'missing_call_id' };
   const key = JSON.stringify([orgId, call.id]);
-  if (!reserveCall(key, Date.now())) return { sent: false, reason: 'duplicate_or_capacity' };
+  const lockKey = `call_alert:${orgId}:${call.id}`;
+  const locked = await DistributedLockService.acquireLock(lockKey, orgId, 900);
+  if (!locked || !reserveCall(key, Date.now())) return { sent: false, reason: 'duplicate_or_capacity' };
 
   try {
     // No global or cross-tenant fallback: wrong recipients would expose caller data.
     const org = await getOrganization(orgId);
     if (!org || org.id !== orgId || org.wa_owner_alerts === false) {
       callReservations.delete(key);
+      await DistributedLockService.releaseLock(lockKey);
       return { sent: false, reason: 'alerts_disabled_or_workspace_missing' };
     }
     let rawTarget = org.owner_alert_number;
@@ -56,12 +60,14 @@ export async function alertOnIncomingCall({ orgId, socket, call, getOrganization
     const owner = normalizedPhone(rawTarget);
     if (!owner) {
       callReservations.delete(key);
+      await DistributedLockService.releaseLock(lockKey);
       return { sent: false, reason: 'main_number_missing' };
     }
     const caller = phoneFromJid(call.callerPn, true) || phoneFromJid(call.from) || phoneFromJid(call.chatId);
     const self = phoneFromJid(socket.user?.id);
     if ((caller && (caller === owner || caller === self)) || (call.from && call.from === socket.user?.lid)) {
       callReservations.delete(key);
+      await DistributedLockService.releaseLock(lockKey);
       return { sent: false, reason: 'self_or_main_number_call' };
     }
     if (dryRun) return { sent: false, reason: 'dry_run' };

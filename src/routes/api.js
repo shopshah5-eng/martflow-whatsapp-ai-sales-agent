@@ -10,7 +10,8 @@ import fs from 'fs';
 import path from 'path';
 import { signUp, login, demoLogin, handleGoogleAuth, sendPhoneOtp, verifyPhoneOtp } from '../auth/authService.js';
 import { authenticate, requireRole } from '../middleware/authMiddleware.js';
-import { canManageCatalog, requireCatalogManager, requireConversationAccess } from '../middleware/catalogAccess.js';
+import { canManageCatalog, requireCatalogManager, requireConversationAccess, resolveTargetCatalogOrgId } from '../middleware/catalogAccess.js';
+export { resolveTargetCatalogOrgId };
 import { LeadService } from '../services/leadService.js';
 import { CatalogService } from '../services/catalogService.js';
 import { CallSchedulerService } from '../services/callSchedulerService.js';
@@ -900,28 +901,8 @@ router.post('/whatsapp/disconnect', authenticate, requireConversationAccess, req
 // 5. PRODUCT CATALOG ENDPOINTS (TENANT SCOPED)
 // ==========================================
 // Helper to resolve and authorize target catalog organization for superadmins or granted catalogue managers
-export async function resolveTargetCatalogOrgId(req, requestedOrgId) {
-  if (!requestedOrgId || requestedOrgId === req.organizationId) {
-    return req.organizationId;
-  }
-  if (req.role === 'superadmin') {
-    return requestedOrgId;
-  }
-  if (!req.userId) return null;
-  const sb = repository.getSupabase();
-  if (sb) {
-    const { data } = await sb.from('catalog_management_grants')
-      .select('user_id')
-      .eq('org_id', requestedOrgId)
-      .eq('user_id', req.userId)
-      .maybeSingle();
-    return data ? requestedOrgId : null;
-  }
-  const grant = db.findOne('catalog_management_grants', g =>
-    (g.organization_id === requestedOrgId || g.org_id === requestedOrgId) && g.user_id === req.userId
-  );
-  return grant ? requestedOrgId : null;
-}
+// resolveTargetCatalogOrgId imported from catalogAccess.js above
+
 router.get('/catalog/products', authenticate, async (req, res) => {
   try {
     let targetOrg = req.organizationId;

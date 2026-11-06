@@ -124,7 +124,7 @@ export class FollowUpService {
    * @param {string} buyerPhone - Buyer phone number
    * @param {string} reason - Cancellation reason ('buyer_replied', 'opt_out', 'human_takeover', 'enquiry_completed')
    */
-  static cancelPendingFollowUps(orgId, buyerPhone, reason = 'buyer_replied') {
+  static async cancelPendingFollowUps(orgId, buyerPhone, reason = 'buyer_replied') {
     if (!orgId || !buyerPhone) return;
 
     const cleanPhone = String(buyerPhone).replace(/\D/g, '');
@@ -141,7 +141,7 @@ export class FollowUpService {
     const sb = repository.getSupabase();
     if (sb) {
       try {
-        sb
+        await sb
           .from('follow_up_schedules')
           .update({
             status: 'cancelled',
@@ -150,8 +150,7 @@ export class FollowUpService {
           })
           .eq('org_id', orgId)
           .eq('buyer_phone', cleanPhone)
-          .in('status', ['scheduled', 'processing'])
-          .catch?.(() => {});
+          .in('status', ['scheduled', 'processing']);
       } catch (_) {}
     }
   }
@@ -173,32 +172,32 @@ export class FollowUpService {
     // Opt-out keyword detection
     const isOptOut = /^(stop|unsubscribe|cancel|halt|roko|band\s*karo|mat\s*bhejo)\b/i.test(cleanText);
     if (isOptOut) {
-      this.recordOptOut(orgId, cleanPhone, 'keyword_opt_out');
-      this.cancelPendingFollowUps(orgId, cleanPhone, 'opt_out');
+      this.recordOptOut(orgId, cleanPhone, 'keyword_opt_out').catch?.(() => {});
+      this.cancelPendingFollowUps(orgId, cleanPhone, 'opt_out').catch?.(() => {});
       return true;
     }
 
     // Any normal incoming reply cancels the pending follow-up
-    this.cancelPendingFollowUps(orgId, cleanPhone, 'buyer_replied');
+    this.cancelPendingFollowUps(orgId, cleanPhone, 'buyer_replied').catch?.(() => {});
     return false;
   }
 
   /**
    * Record customer opt-out durably in memory and PostgreSQL.
    */
-  static recordOptOut(orgId, buyerPhone, reason = 'buyer_opt_out') {
+  static async recordOptOut(orgId, buyerPhone, reason = 'buyer_opt_out') {
     const cleanPhone = String(buyerPhone).replace(/\D/g, '');
     LOCAL_OPTOUTS.add(`${orgId}:${cleanPhone}`);
 
     const sb = repository.getSupabase();
     if (sb) {
       try {
-        sb.from('durable_opt_outs').upsert({
+        await sb.from('durable_opt_outs').upsert({
           org_id: orgId,
           buyer_phone: cleanPhone,
           reason,
           opted_out_at: new Date().toISOString()
-        }, { onConflict: 'org_id,buyer_phone' }).catch?.(() => {});
+        }, { onConflict: 'org_id,buyer_phone' });
       } catch (_) {}
     }
   }

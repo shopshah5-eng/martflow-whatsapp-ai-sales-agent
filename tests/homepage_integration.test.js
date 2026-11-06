@@ -22,7 +22,11 @@ test('homepage uses the configured WhatsApp bot without creating a lead or sendi
     beforeParse(window) { window.fetch = (url, options) => { requests.push({url, options}); return fetch(new URL(url, origin), options); }; }
   });
   try {
-    await new Promise(resolve => setTimeout(resolve, 100));
+    const startWait = Date.now();
+    while (Date.now() - startWait < 2000) {
+      if (dom.window.document.getElementById('contactWhatsApp')?.href?.includes('919876543210')) break;
+      await new Promise(r => setTimeout(r, 50));
+    }
     const d=dom.window.document;
     d.querySelector('[data-interest="Standard Growth"]').click();
     const url = new URL(d.getElementById('contactWhatsApp').href);

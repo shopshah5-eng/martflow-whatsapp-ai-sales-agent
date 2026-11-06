@@ -17,6 +17,7 @@ const html = (name) => fs.readFileSync(new URL(`../public/${name}.html`, import.
 // ============================================================================
 
 test('AUTHENTICATION: authMiddleware rejects unconfirmed identities with 401', async () => {
+  const oldUseLocal = process.env.USE_LOCAL_DB;
   const { repository } = await import('../src/db/repository.js');
   const originalGetSupabase = repository.getSupabase;
 
@@ -51,11 +52,13 @@ test('AUTHENTICATION: authMiddleware rejects unconfirmed identities with 401', a
     assert.equal(statusCode, 401);
     assert.match(responseData.error, /Email confirmation required/);
   } finally {
+    if (oldUseLocal === undefined) delete process.env.USE_LOCAL_DB; else process.env.USE_LOCAL_DB = oldUseLocal;
     repository.getSupabase = originalGetSupabase;
   }
 });
 
 test('ACCOUNT LINKING: authMiddleware never reassigns or links existing profile based on email match', async () => {
+  const oldUseLocal = process.env.USE_LOCAL_DB;
   const { repository } = await import('../src/db/repository.js');
   const originalGetSupabase = repository.getSupabase;
   const originalGetProfileById = repository.getProfileById;
@@ -96,12 +99,15 @@ test('ACCOUNT LINKING: authMiddleware never reassigns or links existing profile 
     assert.equal(statusCode, 401);
     assert.equal(req.organizationId, undefined);
   } finally {
+    if (oldUseLocal === undefined) delete process.env.USE_LOCAL_DB; else process.env.USE_LOCAL_DB = oldUseLocal;
     repository.getSupabase = originalGetSupabase;
     repository.getProfileById = originalGetProfileById;
   }
 });
 
 test('PROVISIONING: local fallback is idempotent for sequential requests and rejects unconfirmed users', async () => {
+  const oldUseLocal = process.env.USE_LOCAL_DB;
+  process.env.USE_LOCAL_DB = 'true';
   const { repository } = await import('../src/db/repository.js');
   const originalGetSupabase = repository.getSupabase;
   const originalGetProfileById = repository.getProfileById;
@@ -188,6 +194,7 @@ test('PROVISIONING: local fallback is idempotent for sequential requests and rej
     assert.equal(secondData.provisioned, false);
     assert.equal(secondData.organization.id, dbOrgInserted.id);
   } finally {
+    if (oldUseLocal === undefined) delete process.env.USE_LOCAL_DB; else process.env.USE_LOCAL_DB = oldUseLocal;
     repository.getSupabase = originalGetSupabase;
     repository.getProfileById = originalGetProfileById;
     repository.getOrganizationById = originalGetOrgById;
@@ -524,6 +531,7 @@ test('CUSTOMER MEMORY: updates on enquiry, visibility on DB error, and tenant is
 });
 
 test('PROVISIONING: existing profile with missing or inactive membership fails closed with 403', async () => {
+  const oldUseLocal = process.env.USE_LOCAL_DB;
   const { repository } = await import('../src/db/repository.js');
   const originalGetSupabase = repository.getSupabase;
   const originalGetProfileById = repository.getProfileById;
@@ -584,6 +592,7 @@ test('PROVISIONING: existing profile with missing or inactive membership fails c
 
     server.close();
   } finally {
+    if (oldUseLocal === undefined) delete process.env.USE_LOCAL_DB; else process.env.USE_LOCAL_DB = oldUseLocal;
     repository.getSupabase = originalGetSupabase;
     repository.getProfileById = originalGetProfileById;
     repository.getMembership = originalGetMembership;

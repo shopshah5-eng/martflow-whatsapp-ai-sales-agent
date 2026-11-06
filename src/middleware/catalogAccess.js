@@ -8,8 +8,10 @@ export async function canManageCatalog(req) {
   // Catalogue targets are checked against explicit grants.
   const targetOrg = req.query?.org_id || req.body?.orgId || req.organizationId;
   if (!req.userId || !targetOrg) return false;
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.userId) &&
+                 /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetOrg);
   const sb = repository.getSupabase();
-  if (sb) {
+  if (sb && isUuid) {
     const { data, error } = await sb.from('catalog_management_grants')
       .select('user_id').eq('org_id', targetOrg).eq('user_id', req.userId).maybeSingle();
     if (error) throw Object.assign(new Error('Catalogue permissions are unavailable.'), { statusCode: 503 });
@@ -48,4 +50,30 @@ export async function requireConversationAccess(req, res, next) {
   } catch (error) {
     res.status(error.statusCode || 503).json({ ok: false, error: 'Conversation permissions are unavailable.' });
   }
+}
+
+// Helper to resolve and authorize target catalog organization for superadmins or granted catalogue managers
+export async function resolveTargetCatalogOrgId(req, requestedOrgId) {
+  if (!requestedOrgId || requestedOrgId === req.organizationId) {
+    return req.organizationId;
+  }
+  if (req.role === 'superadmin') {
+    return requestedOrgId;
+  }
+  if (!req.userId) return null;
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.userId) &&
+                 /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedOrgId);
+  const sb = repository.getSupabase();
+  if (sb && isUuid) {
+    const { data } = await sb.from('catalog_management_grants')
+      .select('user_id')
+      .eq('org_id', requestedOrgId)
+      .eq('user_id', req.userId)
+      .maybeSingle();
+    return data ? requestedOrgId : null;
+  }
+  const grant = db.findOne('catalog_management_grants', g =>
+    (g.organization_id === requestedOrgId || g.org_id === requestedOrgId) && g.user_id === req.userId
+  );
+  return grant ? requestedOrgId : null;
 }

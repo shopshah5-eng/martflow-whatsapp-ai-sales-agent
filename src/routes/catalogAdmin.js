@@ -2,6 +2,8 @@ import express from 'express';
 import { authenticate, requireRole } from '../middleware/authMiddleware.js';
 import { repository } from '../db/repository.js';
 import db from '../db/index.js';
+import CatalogImportService from '../services/catalogImportService.js';
+import { requireCatalogManager, resolveTargetCatalogOrgId } from '../middleware/catalogAccess.js';
 
 const router = express.Router();
 const emailPattern = /^[^\s@]{1,64}@[^\s@]{1,189}$/;
@@ -100,7 +102,7 @@ router.get('/catalog-admin/search', authenticate, requireRole(['superadmin']), a
 
 router.post('/catalog-admin/admins', authenticate, requireRole(['superadmin']), async (req, res) => {
   const email = emailValue(req.body?.email), max = Number(req.body?.maxClients), enabled = req.body?.enabled;
-  if (!email || !Number.isInteger(max) || max < 1 || max > 100 || typeof enabled !== 'boolean') return res.status(400).json({ ok: false, error: 'Enter an existing admin email and a client limit from 1 to 100.' });
+  if (!email || !Number.isInteger(max) || max < 1 || max > 20 || typeof enabled !== 'boolean') return res.status(400).json({ ok: false, error: 'Enter an existing admin email and a client limit between 3 and 20.' });
   try {
     const sb = repository.getSupabase(); const profile = await getProfileByEmail(email, sb);
     if (!profile) return res.status(404).json({ ok: false, error: 'Account not found. The admin must register first.' });
@@ -181,4 +183,92 @@ router.delete('/catalog-admin/assignments/:orgId', authenticate, async (req, res
     res.json({ ok: true });
   } catch (error) { return unavailable(res, error); }
 });
+
+// Secure Client Invitation: sends invitation link directly to the client's email.
+// Never requests or shares client passwords or OTPs.
+router.post('/catalog-admin/invite-client', authenticate, async (req, res) => {
+  const email = emailValue(req.body?.email);
+  if (!email) return res.status(400).json({ ok: false, error: 'Enter a valid client email address.' });
+  try {
+    const sb = repository.getSupabase();
+    const isSuperAdmin = req.role === 'superadmin';
+    const account = isSuperAdmin ? null : await getAccount(req.userId, sb);
+    if (!isSuperAdmin && !account) return res.status(403).json({ ok: false, error: 'Catalogue admin access is not enabled.' });
+
+    if (sb?.auth?.admin?.inviteUserByEmail) {
+      const { data, error } = await sb.auth.admin.inviteUserByEmail(email, {
+        redirectTo: 'https://martflow-ai-sales.netlify.app/app'
+      });
+      if (error) throw error;
+      return res.json({ ok: true, email, message: 'Invitation email sent via Supabase Auth.' });
+    }
+
+    // Local / Dev simulated invitation
+    return res.json({
+      ok: true,
+      email,
+      inviteUrl: `/login?invite=${encodeURIComponent(email)}`,
+      message: 'Invitation link generated. The client will set up their own password upon first login.'
+    });
+  } catch (error) {
+    return unavailable(res, error);
+  }
+});
+
+// Catalogue Import Analyze & Preview: Bounded PDF, CSV, XLSX, and website scraping
+// Returns non-destructive preview: auto-skips exact duplicates, flags ambiguous matches for human review.
+router.post('/catalog-admin/import/analyze', authenticate, requireCatalogManager, async (req, res) => {
+  try {
+    const { type, filename, fileBase64, websiteUrl, orgId } = req.body || {};
+    let targetOrgId = req.organizationId;
+    if (orgId && orgId !== req.organizationId) {
+      const allowed = await resolveTargetCatalogOrgId(req, orgId);
+      if (!allowed) return res.status(403).json({ ok: false, error: 'Unauthorized to manage this client catalogue.' });
+      targetOrgId = allowed;
+    }
+
+    let buffer = null;
+    if (fileBase64 && typeof fileBase64 === 'string') {
+      const cleanBase64 = fileBase64.replace(/^data:[^;]+;base64,/, '');
+      buffer = Buffer.from(cleanBase64, 'base64');
+    }
+
+    const preview = await CatalogImportService.analyzeCatalogImport({
+      organizationId: targetOrgId,
+      type: String(type || 'spreadsheet').toLowerCase(),
+      filename: String(filename || 'import_file'),
+      buffer,
+      websiteUrl: String(websiteUrl || '')
+    });
+
+    res.json(preview);
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ ok: false, error: error.message || 'Unable to analyze import source.' });
+  }
+});
+
+// Catalogue Import Commit: Idempotent and tenant-scoped application of user decisions
+router.post('/catalog-admin/import/commit', authenticate, requireCatalogManager, async (req, res) => {
+  try {
+    const { importId, orgId, decisions } = req.body || {};
+    let targetOrgId = req.organizationId;
+    if (orgId && orgId !== req.organizationId) {
+      const allowed = await resolveTargetCatalogOrgId(req, orgId);
+      if (!allowed) return res.status(403).json({ ok: false, error: 'Unauthorized to manage this client catalogue.' });
+      targetOrgId = allowed;
+    }
+
+    const result = await CatalogImportService.commitCatalogImport({
+      organizationId: targetOrgId,
+      importId,
+      decisions: Array.isArray(decisions) ? decisions : [],
+      actorId: req.userId
+    });
+
+    res.json(result);
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ ok: false, error: error.message || 'Unable to commit import.' });
+  }
+});
+
 export default router;

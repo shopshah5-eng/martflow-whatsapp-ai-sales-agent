@@ -25,6 +25,16 @@ const alertDedupCache = new Map();      // key: `${orgId}:${cleanPhone}:${kind}`
 /**
  * Normalizes Indian phone number to 12 digits (91XXXXXXXXXX)
  */
+export function candidatePhones(phone) {
+  const clean = normalizeIndianPhone(phone);
+  if (!clean) return [];
+  const candidates = [clean];
+  if (clean.startsWith('91') && clean.length === 12) {
+    candidates.push(clean.slice(2));
+  }
+  return candidates;
+}
+
 export function normalizeIndianPhone(raw) {
   if (!raw) return '';
   let digits = String(raw).replace(/\D/g, '');
@@ -81,7 +91,7 @@ export async function takeoverCustomer({ orgId, buyerPhone, takenBy = 'owner', d
       await supabaseAdmin.from('conversations')
         .update({ mode: 'human', updated_at: now.toISOString() })
         .eq('org_id', orgId)
-        .ilike('buyer_phone', `%${cleanPhone.slice(-10)}`);
+        .in('buyer_phone', candidatePhones(cleanPhone));
     } catch (e) {
       console.warn(`[TakeoverService] Supabase takeover error for ${maskPhone(cleanPhone)}:`, e.message);
       if (process.env.NODE_ENV === 'production' && process.env.USE_LOCAL_DB !== 'true') {
@@ -93,7 +103,7 @@ export async function takeoverCustomer({ orgId, buyerPhone, takenBy = 'owner', d
   // 3. Local fallback (Dev only)
   if (process.env.NODE_ENV !== 'production') {
     try {
-      const existing = db.findOne('conversations', (c) => c.organization_id === orgId && c.buyer_phone?.includes(cleanPhone.slice(-10)));
+      const existing = db.findOne('conversations', (c) => c.organization_id === orgId && candidatePhones(cleanPhone).includes(c.buyer_phone));
       if (existing) {
         db.updateScoped('conversations', existing.id, orgId, { mode: 'human' });
       }
@@ -123,12 +133,12 @@ export async function releaseCustomer({ orgId, buyerPhone, supabaseAdmin = null 
       await supabaseAdmin.from('manual_takeovers')
         .delete()
         .eq('org_id', orgId)
-        .ilike('buyer_phone', `%${cleanPhone.slice(-10)}`);
+        .in('buyer_phone', candidatePhones(cleanPhone));
 
       await supabaseAdmin.from('conversations')
         .update({ mode: 'auto', updated_at: new Date().toISOString() })
         .eq('org_id', orgId)
-        .ilike('buyer_phone', `%${cleanPhone.slice(-10)}`);
+        .in('buyer_phone', candidatePhones(cleanPhone));
     } catch (e) {
       console.warn(`[TakeoverService] Supabase release error for ${maskPhone(cleanPhone)}:`, e.message);
     }
@@ -136,7 +146,7 @@ export async function releaseCustomer({ orgId, buyerPhone, supabaseAdmin = null 
 
   if (process.env.NODE_ENV !== 'production') {
     try {
-      const existing = db.findOne('conversations', (c) => c.organization_id === orgId && c.buyer_phone?.includes(cleanPhone.slice(-10)));
+      const existing = db.findOne('conversations', (c) => c.organization_id === orgId && candidatePhones(cleanPhone).includes(c.buyer_phone));
       if (existing) {
         db.updateScoped('conversations', existing.id, orgId, { mode: 'auto' });
       }
@@ -174,7 +184,7 @@ export async function isCustomerInManualMode({ orgId, buyerPhone, supabaseAdmin 
       const { data } = await supabaseAdmin.from('manual_takeovers')
         .select('expires_at, taken_at')
         .eq('org_id', orgId)
-        .ilike('buyer_phone', `%${cleanPhone.slice(-10)}`)
+        .in('buyer_phone', candidatePhones(cleanPhone))
         .maybeSingle();
 
       if (data && data.expires_at) {
@@ -277,15 +287,17 @@ export async function shouldSendAlert({ orgId, buyerPhone, kind, cooldownMs = DE
   // 2. Check Supabase (Single Source of Truth across deploys)
   if (supabaseAdmin) {
     try {
-      const { data } = await supabaseAdmin.from('alert_dedup')
+      const { data: rows } = await supabaseAdmin.from('alert_dedup')
         .select('last_sent_at')
         .eq('org_id', orgId)
-        .eq('buyer_phone', cleanPhone)
+        .in('buyer_phone', candidatePhones(cleanPhone))
         .eq('kind', kind)
-        .maybeSingle();
+        .order('last_sent_at', { ascending: false })
+        .limit(1);
+      const row = rows?.[0];
 
-      if (data && data.last_sent_at) {
-        const lastSentMs = new Date(data.last_sent_at).getTime();
+      if (row && row.last_sent_at) {
+        const lastSentMs = new Date(row.last_sent_at).getTime();
         alertDedupCache.set(cacheKey, lastSentMs);
 
         if (kind === 'new_lead') {
