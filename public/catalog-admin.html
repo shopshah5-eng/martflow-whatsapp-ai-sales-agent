@@ -1,22 +1,24 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="icon" type="image/png" href="/assets/leadsy-mark.png"><title>Catalogue administration | Leadsy</title>
 <script src="/vendor/supabase-2.119.0.min.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <style>
 :root{font-family:Inter,system-ui,sans-serif;color:#172438;background:#f5f8f7}*{box-sizing:border-box}body{margin:0}header{background:#102536;color:white;padding:18px 6%;display:flex;justify-content:space-between;gap:12px;align-items:center}header a{color:#dbf9ec;text-decoration:none}header a:hover{text-decoration:underline}main{max-width:1050px;margin:30px auto;padding:0 20px}.card{background:white;border:1px solid #dfe9e4;border-radius:16px;padding:22px;margin:18px 0;box-shadow:0 5px 20px #1b3f2a08}h1{margin:0}h2{font-size:1.1rem;margin:0 0 8px}p,small{color:#66776e;line-height:1.5}small{display:block}label{display:block;font-size:.84rem;font-weight:650;margin:12px 0 5px}input,select{width:100%;border:1px solid #cbdad3;border-radius:8px;padding:10px 12px;font:inherit;background:white}button{background:#087f5b;color:white;border:0;border-radius:8px;padding:10px 14px;cursor:pointer;font:inherit;font-weight:600}button:hover{background:#066548}button.secondary{background:#edf5f1;color:#17583e}button.secondary:hover{background:#dbece3}button.danger{background:#a42d42}button.danger:hover{background:#872033}.row{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.row>*{flex:1;min-width:160px}.row button{flex:0 0 auto;min-width:auto}.item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #edf2ef;padding:13px 0;flex-wrap:wrap}.actions{display:flex;gap:8px;flex-wrap:wrap}.notice{padding:12px;border-radius:8px;background:#fff7df;color:#785d16;font-size:.88rem;line-height:1.5}.notice.info{background:#e7f5ee;color:#087f5b}.notice.warn{background:#fff3cd;color:#856404}.status{padding:10px 0;min-height:30px;font-weight:600}.hidden{display:none!important}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.badge{color:#087f5b;background:#e5f7ef;border-radius:99px;padding:4px 10px;font-size:.8rem;font-weight:600}.badge.new{color:#087f5b;background:#e5f7ef}.badge.skip{color:#6c757d;background:#e9ecef}.badge.review{color:#d97706;background:#fef3c7}@media(max-width:600px){header{padding:15px}.card{padding:16px}main{padding:0 14px}.row button{flex:1}h1{font-size:1.5rem}}
-</style></head><body><header><strong>LEADSY <span class="badge">Catalogue administration</span></strong><a href="/dashboard/overview">← Back to dashboard</a></header><main><div id="status" class="status" role="status" aria-live="polite">Checking your account…</div><div id="content" class="hidden"><h1 id="title">Admin portal</h1><p>Manage authorized client catalogues. Client inboxes, WhatsApp pairing credentials and owner alerts are strictly isolated and not shown here.</p>
-
-<section class="card"><h2>Invite client by email</h2><p>Invite a client to self-onboard. They receive a secure link to create their password and access their workspace. We never ask for or store client passwords or OTPs.</p><form id="inviteClientForm" class="row"><div><label for="inviteEmail">Client email address</label><input id="inviteEmail" type="email" placeholder="client@example.com" required></div><button>Send invitation</button></form><div id="inviteResult" style="margin-top:10px"></div></section>
-
-<div id="superPanel" class="hidden"><section class="card"><h2>Find a registered account</h2><p>Search by email prefix to select an admin or client.</p><div class="row"><div><label for="searchEmail">Email search</label><input id="searchEmail" type="search" placeholder="name@example.com"></div><button id="searchBtn" type="button">Search</button></div><div id="searchResults"></div></section>
-<section class="card"><h2>Catalogue administrators</h2><p>Set each admin's client limit (3–20). Disabling removes their catalogue assignments.</p><form id="adminForm" class="row"><div><label for="adminEmail">Administrator email</label><input id="adminEmail" type="email" required></div><div><label for="adminLimit">Client limit (3–20)</label><select id="adminLimit" required><option value="3">3 clients</option><option value="4">4 clients</option><option value="5" selected>5 clients</option><option value="6">6 clients</option><option value="7">7 clients</option><option value="8">8 clients</option><option value="9">9 clients</option><option value="10">10 clients</option><option value="11">11 clients</option><option value="12">12 clients</option><option value="13">13 clients</option><option value="14">14 clients</option><option value="15">15 clients</option><option value="16">16 clients</option><option value="17">17 clients</option><option value="18">18 clients</option><option value="19">19 clients</option><option value="20">20 clients</option></select></div><button>Save access</button></form><div id="admins"></div></section>
-<section class="card"><h2>Request a client assignment</h2><p>Both emails must belong to existing accounts. Approve the request below.</p><form id="superRequestForm" class="row"><div><label for="superAdminEmail">Administrator email</label><input id="superAdminEmail" type="email" required></div><div><label for="superClientEmail">Client email</label><input id="superClientEmail" type="email" required></div><button>Create request</button></form></section><section class="card"><h2>Pending approvals</h2><div id="requests"></div></section></div>
-
+</style></head><body><header><strong>LEADSY <span class="badge">Catalogue administration</span></strong><a href="/dashboard/overview">← Back to dashboard</a></header><main><div id="status" class="status" role="status" aria-live="polite">Checking your account…</div><div id="content" class="hidden"><h1 id="title">Admin portal</h1><p>Manage authorized client catalogues. Client inboxes are not shown here.</p>
+<div id="superPanel" class="hidden"><section class="card"><h2>Find user account</h2><p>Search registered accounts by email to assign administration access or select an existing client.</p><div class="row"><div><label for="searchEmail">User email</label><input id="searchEmail" type="email" placeholder="client@example.com"></div><button type="button" id="searchBtn">Search</button></div><div id="searchResults"></div></section><section class="card"><h2>Catalogue administrators</h2><p>Grant or update an admin's client quota (3 to 20 clients). Disabling removes all assignments.</p><form id="adminForm" class="row"><div><label for="adminEmail">Admin email</label><input id="adminEmail" type="email" required></div><div><label for="adminLimit">Client limit (3 - 20)</label><input id="adminLimit" type="number" min="3" max="20" value="5" required></div><button>Save admin</button></form><div id="admins"></div></section><section class="card"><h2>Approve client requests</h2><p>New assignments require super-admin approval before catalogue access becomes active.</p><form id="superRequestForm" class="row"><div><label for="superAdminEmail">Admin email</label><input id="superAdminEmail" type="email" required></div><div><label for="superClientEmail">Client email</label><input id="superClientEmail" type="email" required></div><button>Create request</button></form><div id="requests"></div></section></div>
 <div id="adminPanel" class="hidden"><section class="card"><h2>Your clients <span id="quota" class="badge"></span></h2><p>Only approved clients appear here.</p><div id="clients"></div></section><section class="card"><h2>Request a client</h2><p>Enter their registered email. Access begins after super-admin approval.</p><form id="requestForm" class="row"><div><label for="clientEmail">Client email</label><input id="clientEmail" type="email" required></div><button>Request access</button></form><div id="myRequests"></div></section></div>
 
 <section id="catalogPanel" class="card hidden"><div class="row"><div><h2 id="catalogTitle">Client catalogue</h2><p id="catalogSubtitle"></p></div><button class="secondary" type="button" id="closeCatalog">Close catalogue</button></div>
 
 <h2>Add product or service manually</h2>
 <form id="productForm"><div class="grid"><div><label for="productName">Name</label><input id="productName" required maxlength="500"></div><div><label for="productSku">SKU (optional)</label><input id="productSku" maxlength="200"></div><div><label for="productPrice">Price / rate</label><input id="productPrice" maxlength="80"></div><div><label for="productSpecs">Specifications / details</label><input id="productSpecs" maxlength="600"></div></div><p><button>Add to catalogue</button></p></form>
+
+<h2>Custom website connection</h2>
+<p>For your website developer: create a server-only key after the website integration is ready. Rotating it immediately invalidates the old key. Never put it in browser code.</p>
+<div class="row">
+  <button type="button" id="createWebsiteKey">Create / rotate website key</button>
+  <button type="button" class="secondary" id="revokeWebsiteKey">Revoke website key</button>
+</div>
+<p id="websiteKeyDisplay" style="overflow-wrap:anywhere"></p>
 
 <h2 style="margin-top:24px">Import products & services</h2>
 <p>Bounded, tenant-scoped catalogue import. <strong>Limitations:</strong> Supports CSV/XLSX spreadsheets with standard headers (Name, SKU, Price, Specs), PDF product spec sheets, and public Shopify / WooCommerce stores. Complex multi-page scans or non-standard tables require manual review. Bounded to 5 MB per file with strict SSRF protection.</p>
@@ -39,10 +41,12 @@
 
 <script>
 'use strict';
-let token=localStorage.getItem('mf_token')||localStorage.getItem('mf_auth_token')||'', context=null, selected=null, currentPreview=null;
-const el=id=>document.getElementById(id);const show=(id,on)=>el(id).classList.toggle('hidden',!on);
-function note(text,error=false){el('status').textContent=text;el('status').style.color=error?'#a42d42':'#087f5b';}
-function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+let context=null,selected=null,token=localStorage.getItem('mf_token')||sessionStorage.getItem('mf_token')||'';
+let currentPreview=null;
+const el=id=>document.getElementById(id);
+const show=(id,visible)=>el(id).classList.toggle('hidden',!visible);
+function note(msg,err=false){el('status').textContent=msg;el('status').style.color=err?'#a42d42':'#087f5b';}
+function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function button(text,fn,cls='secondary'){const b=node('button',text,cls);b.type='button';b.addEventListener('click',()=>Promise.resolve(fn()).catch(e=>note(e.message,true)));return b;}
 async function api(path,method='GET',body){const r=await fetch('/api'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});let d;try{d=await r.json()}catch{throw new Error('Invalid server response.')}if(!r.ok||!d.ok)throw new Error(d.error||'Request failed.');return d;}
 function row(title,subtitle,buttons=[]){const r=node('div',undefined,'item'),info=node('div');info.append(node('strong',title),node('small',subtitle||''));const actions=node('div',undefined,'actions');buttons.forEach(b=>actions.append(b));r.append(info,actions);return r;}
@@ -83,6 +87,7 @@ async function refresh(){
 }
 
 async function openCatalog(client){
+  if(el('websiteKeyDisplay'))el('websiteKeyDisplay').textContent='';
   selected=client;show('catalogPanel',true);
   el('catalogTitle').textContent=client.name||'Client catalogue';
   el('catalogSubtitle').textContent=client.email||'';
@@ -114,6 +119,24 @@ async function loadProducts(){
   ]));
 }
 
+el('createWebsiteKey').onclick=async()=>{
+  try{
+    if(!selected||!confirm('Create or rotate this website key? The previous key stops working immediately.'))return;
+    const d=await api('/website-integration/key','POST',{orgId:selected.id});
+    el('websiteKeyDisplay').textContent='Shown once — store securely on the website server: '+d.key;
+    note('Website key created.');
+  }catch(x){note(x.message,true);}
+};
+
+el('revokeWebsiteKey').onclick=async()=>{
+  try{
+    if(!selected||!confirm('Revoke this website connection?'))return;
+    await api('/website-integration/key?org_id='+encodeURIComponent(selected.id),'DELETE',{});
+    el('websiteKeyDisplay').textContent='';
+    note('Website key revoked.');
+  }catch(x){note(x.message,true);}
+};
+
 el('productForm').onsubmit=async e=>{
   e.preventDefault();
   try{
@@ -122,7 +145,10 @@ el('productForm').onsubmit=async e=>{
   }catch(x){note(x.message,true);}
 };
 
-el('closeCatalog').onclick=()=>{show('catalogPanel',false);selected=null;history.pushState({},'',context?.isSuperAdmin?'/superadmin':'/admin');};
+el('closeCatalog').onclick=()=>{
+  if(el('websiteKeyDisplay'))el('websiteKeyDisplay').textContent='';
+  show('catalogPanel',false);selected=null;history.pushState({},'',context?.isSuperAdmin?'/superadmin':'/admin');
+};
 
 el('searchBtn').onclick=async()=>{
   try{
@@ -161,52 +187,49 @@ el('requestForm').onsubmit=async e=>{
   }catch(x){note(x.message,true);}
 };
 
-el('inviteClientForm').onsubmit=async e=>{
-  e.preventDefault();
-  const resBox=el('inviteResult');resBox.textContent='Sending invitation…';
-  try{
-    const d=await api('/catalog-admin/invite-client','POST',{email:el('inviteEmail').value});
-    resBox.innerHTML=`<span style="color:#087f5b;font-weight:600">✓ ${d.message||'Invitation sent.'}</span>`+(d.inviteUrl?` <small>Link: ${d.inviteUrl}</small>`:'');
-    el('inviteEmail').value='';
-  }catch(x){resBox.innerHTML=`<span style="color:#a42d42;font-weight:600">✗ ${x.message}</span>`;}
-};
-
 el('importSourceType').onchange=()=>{
-  const isUrl=el('importSourceType').value==='website';
-  show('importFileWrapper',!isUrl);
-  show('importUrlWrapper',isUrl);
+  const type=el('importSourceType').value;
+  show('importFileWrapper',type!=='website');
+  show('importUrlWrapper',type==='website');
+  if(type==='spreadsheet')el('importFileInput').accept='.csv,.xlsx';
+  else if(type==='pdf')el('importFileInput').accept='.pdf';
 };
 
 el('btnAnalyzeImport').onclick=async()=>{
-  if(!selected)return note('Open a client catalogue first.',true);
+  if(!selected)return;
   const type=el('importSourceType').value;
-  let fileBase64='', filename='', websiteUrl='';
+  let fileData=null,url=null;
   if(type==='website'){
-    websiteUrl=el('importUrlInput').value.trim();
-    if(!websiteUrl)return note('Enter a store website URL.',true);
+    url=el('importUrlInput').value.trim();
+    if(!url)return note('Please enter a website URL.',true);
   }else{
     const file=el('importFileInput').files[0];
     if(!file)return note('Please select a file to import.',true);
-    if(file.size>5*1024*1024)return note('File exceeds 5MB size limit.',true);
-    filename=file.name;
-    fileBase64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file);});
+    if(file.size>5*1024*1024)return note('File size exceeds the 5 MB limit.',true);
+    const buf=await file.arrayBuffer();
+    fileData=btoa(String.fromCharCode(...new Uint8Array(buf)));
   }
-  note('Analyzing import and checking existing catalogue…');
+  note('Analyzing import candidates…');
   try{
-    const d=await api('/catalog-admin/import/analyze','POST',{type,filename,fileBase64,websiteUrl,orgId:selected.id});
-    currentPreview=d;
-    renderImportPreview(d);
-    note(`Analysis complete: ${d.summary.new} new, ${d.summary.exactDuplicates} exact duplicates skipped, ${d.summary.ambiguousMatches} ambiguous matches.`);
+    const payload={sourceType:type,orgId:selected.id};
+    if(fileData)payload.fileData=fileData;
+    if(url)payload.url=url;
+    const res=await api('/catalog-admin/import/preview','POST',payload);
+    currentPreview=res;
+    renderImportPreview(res);
+    note(`Import preview ready: ${res.totalExtracted} extracted.`);
   }catch(x){note(x.message,true);}
 };
 
-function renderImportPreview(preview){
+function renderImportPreview(prev){
   show('importPreviewCard',true);
-  const sm=preview.summary;
-  el('previewSummaryNotice').innerHTML=`<strong>Preview Analysis:</strong> Total: ${sm.total} items • 🟢 <strong>${sm.new} New</strong> to be added • ⚪ <strong>${sm.exactDuplicates} Exact Duplicates</strong> (skipped) • 🟡 <strong>${sm.ambiguousMatches} Ambiguous Matches</strong> (require decision)`;
+  const sum=el('previewSummaryNotice');
+  sum.className=`notice ${prev.ambiguousMatches>0?'warn':'info'}`;
+  sum.innerHTML=`<strong>${prev.totalExtracted} items extracted:</strong> `+
+    `${prev.newItems} new, ${prev.exactDuplicates} exact duplicates (auto-skipped), and ${prev.ambiguousMatches} ambiguous match(es) needing review.`;
   const container=el('previewItemsContainer');
   container.replaceChildren();
-  for(const it of preview.items){
+  for(const it of prev.items){
     const rowDiv=node('div',undefined,'item');
     const info=node('div');
     info.style.flex='2';
