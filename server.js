@@ -59,6 +59,7 @@ import takeoverService, {
   maskPhone
 } from './src/services/takeoverService.js';
 import LearningService from './src/services/learningService.js';
+import { FollowUpService } from './src/services/followUpService.js';
 import { getConversationTrackingKey } from './src/services/conversationTracking.js';
 import { isSafePublicUrl, safeFetchWebsite } from './src/services/safeWebsiteFetch.js';
 
@@ -1885,6 +1886,13 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
     for (const [k, v] of recentInboundFingerprints.entries()) {
       if (now - v > 60000) recentInboundFingerprints.delete(k);
     }
+  }
+
+  // Handle customer opt-outs (e.g. STOP) and reply cancellation for follow-ups and review requests
+  if (!isFromOwner && !isSelfChat && senderPhone) {
+    try {
+      FollowUpService.handleInboundMessage(orgId, senderPhone, incomingText);
+    } catch (_) {}
   }
 
   // Per-sender promise queue (processes rapid successive messages in order without dropping)

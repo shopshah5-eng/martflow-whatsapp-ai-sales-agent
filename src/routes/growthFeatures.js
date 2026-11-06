@@ -1,5 +1,4 @@
-// Safe foundations for review requests and future custom website integration.
-// No worker in this module sends messages, and no website is contacted.
+// Safe foundations for review requests and custom website integration.
 import express from 'express';
 import crypto from 'crypto';
 import db from '../db/index.js';
@@ -9,6 +8,8 @@ import { canManageCatalog, requireCatalogManager, requireConversationAccess } fr
 import { FollowUpService } from '../services/followUpService.js';
 import { normalizeIndianPhone } from '../services/takeoverService.js';
 import { invalidateCache } from '../services/aiService.js';
+import { ReviewRequestService, REVIEW_STATUSES } from '../services/reviewRequestService.js';
+import { isSafePublicUrl } from '../services/safeWebsiteFetch.js';
 
 const router = express.Router();
 const noStore = (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); };
@@ -26,6 +27,19 @@ export function validateReviewUrl(value) {
   } catch { return false; }
 }
 
+export async function validateProductImageUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+    const pathname = url.pathname.toLowerCase();
+    const validExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.avif'];
+    const hasValidExt = validExtensions.some(ext => pathname.endsWith(ext));
+    if (!hasValidExt) return false;
+    return await isSafePublicUrl(value);
+  } catch { return false; }
+}
+
 router.get('/review-requests/settings', noStore, ...owner, async (req, res) => {
   try {
     const sb = repository.getSupabase();
@@ -38,6 +52,7 @@ router.get('/review-requests/settings', noStore, ...owner, async (req, res) => {
     res.json({ ok: true, settings: { reviewUrl: settings?.review_url || '', enabled: settings?.enabled === true }, deliveryAvailable: false });
   } catch { return failure(res); }
 });
+
 router.put('/review-requests/settings', noStore, ...owner, async (req, res) => {
   const { reviewUrl, enabled } = req.body || {};
   if (typeof enabled !== 'boolean' || typeof reviewUrl !== 'string' || (reviewUrl && !validateReviewUrl(reviewUrl)) || (enabled && !validateReviewUrl(reviewUrl))) {
@@ -56,6 +71,7 @@ router.put('/review-requests/settings', noStore, ...owner, async (req, res) => {
     return res.json({ ok: true, deliveryAvailable: false });
   } catch { return failure(res); }
 });
+
 router.get('/review-requests', noStore, ...owner, async (req, res) => {
   try {
     const sb = repository.getSupabase(); let records;
@@ -66,6 +82,7 @@ router.get('/review-requests', noStore, ...owner, async (req, res) => {
     res.json({ ok: true, requests: records, deliveryAvailable: false });
   } catch { return failure(res); }
 });
+
 router.post('/review-requests', noStore, ...owner, async (req, res) => {
   const { leadId, consentConfirmed, dealConfirmed } = req.body || {};
   if (typeof leadId !== 'string' || leadId.length > 100 || consentConfirmed !== true || dealConfirmed !== true) {
@@ -103,6 +120,21 @@ router.post('/review-requests', noStore, ...owner, async (req, res) => {
   } catch { return failure(res); }
 });
 
+router.post('/review-requests/:id/dispatch', noStore, ...owner, async (req, res) => {
+  const { id } = req.params;
+  const dryRun = req.query.dryRun === 'true' || req.body?.dryRun === true;
+  try {
+    const result = await ReviewRequestService.dispatchRequest({
+      orgId: req.organizationId,
+      requestId: id,
+      dryRun
+    });
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ ok: false, error: error.message || 'Unable to dispatch review request.' });
+  }
+});
+
 // Each secret is scoped to a single workspace and its issuing human's live grants.
 // It is shown once, never stored in plaintext, and must stay on the website server.
 router.post('/website-integration/key', noStore, authenticate, requireCatalogManager, async (req, res) => {
@@ -122,6 +154,7 @@ router.post('/website-integration/key', noStore, authenticate, requireCatalogMan
     res.json({ ok: true, key, message: 'Store this key on the website server only. It will not be shown again.' });
   } catch { return failure(res); }
 });
+
 router.delete('/website-integration/key', noStore, authenticate, requireCatalogManager, async (req, res) => {
   const orgId = req.query?.org_id || req.body?.orgId || req.organizationId;
   try {
@@ -131,6 +164,7 @@ router.delete('/website-integration/key', noStore, authenticate, requireCatalogM
     res.json({ ok: true });
   } catch { return failure(res); }
 });
+
 async function websiteAuth(req, res, next) {
   const key = req.get('x-website-key') || '';
   if (!/^lsw_[A-Za-z0-9_-]{43}$/.test(key)) return res.status(401).json({ ok: false, error: 'Invalid integration credentials.' });
@@ -148,8 +182,10 @@ async function websiteAuth(req, res, next) {
     req.websiteOrgId = record.org_id; next();
   } catch { return failure(res); }
 }
+
 const fields = 'id,name,sku,category,model_specs,description,price_raw,image_url,is_active,updated_at';
 const project = product => Object.fromEntries(fields.split(',').map(k => [k, product[k] ?? null]));
+
 router.get('/website-integration/products', noStore, websiteAuth, async (req, res) => {
   try {
     const rawOffset = req.query.offset ?? '0';
@@ -163,6 +199,179 @@ router.get('/website-integration/products', noStore, websiteAuth, async (req, re
     res.json({ ok: true, products: products.slice(0, pageSize), nextOffset: products.length > pageSize ? offset + pageSize : null });
   } catch { return failure(res); }
 });
+
+router.post('/website-integration/products', noStore, websiteAuth, async (req, res) => {
+  const { name, sku, category, model_specs, description, price_raw, image_url } = req.body || {};
+  const limits = { name: 500, sku: 200, category: 200, model_specs: 600, description: 3000, price_raw: 80 };
+
+  if (typeof name !== 'string' || !name.trim() || name.length > limits.name) {
+    return res.status(400).json({ ok: false, error: 'A valid product name is required (max 500 characters).' });
+  }
+
+  for (const [key, maxLen] of Object.entries(limits)) {
+    if (req.body[key] !== undefined && req.body[key] !== null) {
+      if (typeof req.body[key] !== 'string' || req.body[key].length > maxLen) {
+        return res.status(400).json({ ok: false, error: `Invalid ${key} (must be text up to ${maxLen} characters).` });
+      }
+    }
+  }
+
+  // Validate image URL if provided
+  if (image_url) {
+    const isSafeImage = await validateProductImageUrl(image_url);
+    if (!isSafeImage) {
+      return res.status(400).json({ ok: false, error: 'Invalid or unsafe image URL. HTTPS URL with .jpg, .png, or .webp and safe public host is required.' });
+    }
+  }
+
+  const cleanSku = (sku || '').trim();
+  const cleanName = name.trim();
+  const sb = repository.getSupabase();
+
+  // Conflict review: check for existing SKU or exact name in this tenant
+  if (sb) {
+    let query = sb.from('products').select('id,name,sku').eq('org_id', req.websiteOrgId);
+    if (cleanSku) {
+      const { data: conflict } = await query.or(`sku.eq.${cleanSku},name.ilike.${cleanName}`).limit(1);
+      if (conflict && conflict.length > 0) {
+        return res.status(409).json({ ok: false, error: 'A product with this SKU or name already exists in this workspace. Review conflicts before adding.' });
+      }
+    } else {
+      const { data: conflict } = await query.ilike('name', cleanName).limit(1);
+      if (conflict && conflict.length > 0) {
+        return res.status(409).json({ ok: false, error: 'A product with this name already exists in this workspace. Review conflicts before adding.' });
+      }
+    }
+  } else {
+    const conflict = db.findOne('products', p =>
+      (p.org_id === req.websiteOrgId || p.organization_id === req.websiteOrgId) &&
+      ((cleanSku && p.sku && p.sku.toLowerCase() === cleanSku.toLowerCase()) ||
+       (p.name && p.name.toLowerCase() === cleanName.toLowerCase()))
+    );
+    if (conflict) {
+      return res.status(409).json({ ok: false, error: 'A product with this SKU or name already exists in this workspace. Review conflicts before adding.' });
+    }
+  }
+
+  const now = new Date().toISOString();
+  const newProductRow = {
+    id: sb ? undefined : 'prod_' + crypto.randomBytes(8).toString('hex'),
+    org_id: req.websiteOrgId,
+    name: cleanName,
+    sku: cleanSku || null,
+    category: (category || '').trim() || 'General',
+    model_specs: (model_specs || '').trim() || null,
+    description: (description || '').trim() || null,
+    price_raw: (price_raw || '').trim() || null,
+    image_url: image_url || null,
+    is_active: true,
+    created_at: now,
+    updated_at: now
+  };
+
+  try {
+    let created;
+    if (sb) {
+      const { data, error } = await sb.from('products').insert(newProductRow).select(fields).single();
+      if (error) throw error;
+      created = data;
+    } else {
+      created = project(db.insert('products', newProductRow));
+    }
+
+    // Invalidate AI cache so bot reflects the new product immediately
+    invalidateCache(req.websiteOrgId);
+    res.status(201).json({ ok: true, product: created });
+  } catch {
+    return failure(res);
+  }
+});
+
+router.post('/website-integration/conflict-check', noStore, websiteAuth, async (req, res) => {
+  const { items } = req.body || {};
+  if (!Array.isArray(items) || items.length === 0 || items.length > 200) {
+    return res.status(400).json({ ok: false, error: 'Provide an array of up to 200 items to check for conflicts.' });
+  }
+
+  try {
+    const sb = repository.getSupabase();
+    let currentProducts = [];
+    if (sb) {
+      const { data, error } = await sb.from('products').select('id,name,sku,price_raw,model_specs').eq('org_id', req.websiteOrgId).neq('is_active', false);
+      if (error) throw error;
+      currentProducts = data || [];
+    } else {
+      currentProducts = db.find('products', p => (p.org_id === req.websiteOrgId || p.organization_id === req.websiteOrgId) && p.is_active !== false);
+    }
+
+    const skuMap = new Map();
+    const nameMap = new Map();
+    for (const p of currentProducts) {
+      if (p.sku) skuMap.set(p.sku.toLowerCase().trim(), p);
+      if (p.name) nameMap.set(p.name.toLowerCase().trim(), p);
+    }
+
+    let exactDuplicates = 0;
+    let ambiguousMatches = 0;
+    let newItems = 0;
+
+    const analyzedItems = items.map((item, idx) => {
+      const cleanName = String(item.name || '').trim();
+      const cleanSku = String(item.sku || '').trim();
+      const cleanPrice = String(item.price_raw || item.priceRaw || '').trim();
+
+      const existingBySku = cleanSku ? skuMap.get(cleanSku.toLowerCase()) : null;
+      const existingByName = cleanName ? nameMap.get(cleanName.toLowerCase()) : null;
+
+      let status = 'new';
+      let matchReason = 'New product to be created';
+      let conflictingProduct = null;
+
+      if (existingBySku && existingByName && existingBySku.id === existingByName.id) {
+        status = 'exact_duplicate';
+        matchReason = `Exact match with existing product (SKU: ${existingBySku.sku})`;
+        conflictingProduct = existingBySku;
+        exactDuplicates++;
+      } else if (existingBySku) {
+        status = 'ambiguous_match';
+        matchReason = `SKU "${cleanSku}" is already used by "${existingBySku.name}"`;
+        conflictingProduct = existingBySku;
+        ambiguousMatches++;
+      } else if (existingByName) {
+        status = 'ambiguous_match';
+        matchReason = `Name "${cleanName}" exists with different SKU (${existingByName.sku || 'None'})`;
+        conflictingProduct = existingByName;
+        ambiguousMatches++;
+      } else {
+        newItems++;
+      }
+
+      return {
+        index: idx,
+        name: cleanName,
+        sku: cleanSku,
+        price_raw: cleanPrice,
+        status,
+        matchReason,
+        conflictWith: conflictingProduct ? { id: conflictingProduct.id, name: conflictingProduct.name, sku: conflictingProduct.sku } : null
+      };
+    });
+
+    res.json({
+      ok: true,
+      summary: {
+        total: items.length,
+        newItems,
+        exactDuplicates,
+        ambiguousMatches
+      },
+      items: analyzedItems
+    });
+  } catch {
+    return failure(res);
+  }
+});
+
 router.patch('/website-integration/products/:id', noStore, websiteAuth, async (req, res) => {
   const { expectedUpdatedAt, ...input } = req.body || {};
   const limits = { name: 500, category: 200, model_specs: 600, description: 3000, price_raw: 80 };
@@ -183,4 +392,5 @@ router.patch('/website-integration/products/:id', noStore, websiteAuth, async (r
     res.json({ ok: true, product });
   } catch { return failure(res); }
 });
+
 export default router;

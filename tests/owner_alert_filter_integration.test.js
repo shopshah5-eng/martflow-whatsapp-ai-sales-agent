@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import db from '../src/db/index.js';
 import { handleOrgIncomingMessage, server } from '../server.js';
 
-test.after(async () => { await new Promise(resolve => server.close(resolve)); });
+test.after(async () => {
+  await new Promise(resolve => server.close(resolve));
+  setTimeout(() => process.exit(0), 150).unref();
+});
 
 test('inbound alerts ignore greetings and lone price, then send once on meaningful details and preserve human escalation', async () => {
   const org = 'owner-alert-qualify-a', owner = '919812345670', buyer = '919812345671';

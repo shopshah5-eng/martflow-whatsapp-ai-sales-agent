@@ -14,6 +14,7 @@
 
 import { repository } from '../db/repository.js';
 import db from '../db/index.js';
+import { ReviewRequestService } from './reviewRequestService.js';
 
 const LOCAL_FOLLOWUPS = new Map();
 const LOCAL_OPTOUTS = new Set();
@@ -169,8 +170,8 @@ export class FollowUpService {
     const cleanPhone = String(buyerPhone).replace(/\D/g, '');
     const cleanText = (text || '').trim().toLowerCase();
 
-    // Opt-out keyword detection
-    const isOptOut = /^(stop|unsubscribe|cancel|halt|roko|band\s*karo|mat\s*bhejo)\b/i.test(cleanText);
+    // Opt-out keyword detection: matches "stop", "please stop", "unsubscribe", "halt", "roko", "band karo"
+    const isOptOut = /^(?:please\s+)?(stop|unsubscribe|cancel|halt|roko|band\s*karo|mat\s*bhejo)\b/i.test(cleanText);
     if (isOptOut) {
       this.recordOptOut(orgId, cleanPhone, 'keyword_opt_out').catch?.(() => {});
       this.cancelPendingFollowUps(orgId, cleanPhone, 'opt_out').catch?.(() => {});
@@ -188,6 +189,16 @@ export class FollowUpService {
   static async recordOptOut(orgId, buyerPhone, reason = 'buyer_opt_out') {
     const cleanPhone = String(buyerPhone).replace(/\D/g, '');
     LOCAL_OPTOUTS.add(`${orgId}:${cleanPhone}`);
+
+    // Immediately cancel any pending review requests in local memory DB synchronously
+    try {
+      ReviewRequestService.cancelOnOptOutSync(orgId, cleanPhone);
+    } catch (_) {}
+
+    // Also cancel via async method (for Supabase if connected)
+    try {
+      ReviewRequestService.cancelOnOptOut(orgId, cleanPhone).catch?.(() => {});
+    } catch (_) {}
 
     const sb = repository.getSupabase();
     if (sb) {
@@ -208,6 +219,10 @@ export class FollowUpService {
   static isOptedOut(orgId, buyerPhone) {
     const cleanPhone = String(buyerPhone).replace(/\D/g, '');
     return LOCAL_OPTOUTS.has(`${orgId}:${cleanPhone}`);
+  }
+
+  static async isCustomerOptedOut(orgId, buyerPhone) {
+    return this.isDurableOptedOut(orgId, buyerPhone);
   }
 
   /**
