@@ -65,15 +65,48 @@ import { isSafePublicUrl, safeFetchWebsite } from './src/services/safeWebsiteFet
 
 dotenv.config();
 
-// Global Anti-Duplicate, Anti-Loop & Tracking Sets
+// Global Anti-Duplicate, Anti-Loop & Tracking Sets (Bounded & Leak-Safe)
 const botSentMsgIds = new Set();
-const processedMsgIds = new Set();
+const _origBotSentAdd = botSentMsgIds.add.bind(botSentMsgIds);
+botSentMsgIds.add = function (val) {
+  _origBotSentAdd(val);
+  if (botSentMsgIds.size > 5000) {
+    const it = botSentMsgIds.values();
+    for (let i = 0; i < 500; i++) {
+      const next = it.next();
+      if (next.done) break;
+      botSentMsgIds.delete(next.value);
+    }
+  }
+  return botSentMsgIds;
+};
+
 const senderQueues = new Map();
 const recentInboundFingerprints = new Map(); // `${orgId}:${senderPhone}:${normText}` -> timestamp
-const recentAlertsMap = new Map(); // `${orgId}:${senderPhone}:${alertType}` -> timestamp
-const alertedNewLeads = new Set(); // `${orgId}:${senderPhone}`
-const alertedHotLeads = new Set(); // `${orgId}:${senderPhone}`
-const sentPdfs = new Set(); // `${orgId}:${senderPhone}`
+
+// sentPdfs: Bounded Map with 24-hour TTL so customers can receive updated catalogs
+const sentPdfs = new Map(); // `${orgId}:${senderPhone}` -> timestamp
+const PDF_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+sentPdfs.has = function (key) {
+  const ts = Map.prototype.get.call(this, key);
+  if (!ts) return false;
+  if (Date.now() - ts > PDF_COOLDOWN_MS) {
+    this.delete(key);
+    return false;
+  }
+  return true;
+};
+sentPdfs.add = function (key) {
+  Map.prototype.set.call(this, key, Date.now());
+  if (this.size > 2000) {
+    const now = Date.now();
+    for (const [k, v] of this.entries()) {
+      if (now - v > PDF_COOLDOWN_MS) this.delete(k);
+    }
+  }
+  return this;
+};
+
 const orgSessions = new Map(); // orgId -> { sock, isConnecting, reconnectTimer, state, authDir }
 
 // Global crash handlers to prevent server crashes
@@ -503,7 +536,34 @@ const inboundMsgIdTimestamps = new Map();
 const ownerPendingConfirmations = new Map(); // orgId -> { type, data, actions, product, summary, expiresAt }
 const ownerUndoSnapshots = new Map();        // orgId -> { action, data, rollbacks }
 const conversationSentPhotos = new Map();    // `${orgId}:${senderPhone}` -> Set<productNameOrId>
+const _origPhotosSet = conversationSentPhotos.set.bind(conversationSentPhotos);
+conversationSentPhotos.set = function (key, val) {
+  _origPhotosSet(key, val);
+  if (conversationSentPhotos.size > 2000) {
+    const it = conversationSentPhotos.keys();
+    for (let i = 0; i < 200; i++) {
+      const next = it.next();
+      if (next.done) break;
+      conversationSentPhotos.delete(next.value);
+    }
+  }
+  return conversationSentPhotos;
+};
+
 const conversationSentBuyLinks = new Map();  // `${orgId}:${senderPhone}` -> Set<productKeyOrUrl>
+const _origBuyLinksSet = conversationSentBuyLinks.set.bind(conversationSentBuyLinks);
+conversationSentBuyLinks.set = function (key, val) {
+  _origBuyLinksSet(key, val);
+  if (conversationSentBuyLinks.size > 2000) {
+    const it = conversationSentBuyLinks.keys();
+    for (let i = 0; i < 200; i++) {
+      const next = it.next();
+      if (next.done) break;
+      conversationSentBuyLinks.delete(next.value);
+    }
+  }
+  return conversationSentBuyLinks;
+};
 
 
 
@@ -2974,7 +3034,7 @@ NEGOTIATION & OFFER RULE:
 - OFFER EXPIRY: when website_knowledge contains lines starting with "OFFER:" that include "Valid till <date>", compare to today's date in Asia/Kolkata and treat expired offers as not available; never quote them.
 - Never use fake urgency or false scarcity. 1-2 short sentences per reply.
 
-NATURAL BUSINESS CONVERSATION PLAYBOOK:
+TOP SALES PLAYBOOK (applies to any industry; always use the workspace's own products and knowledge as the only source of facts):
 
 ROLE:
 You are a warm, genuine, helpful manager and team member for "${orgName}" (${cityBase}) on WhatsApp.
@@ -2999,11 +3059,20 @@ COMMUNICATION GUIDELINES:
    - Format cleanly for mobile WhatsApp reading (2 to 4 friendly, easy-to-read sentences or clean bullet points).
    - Avoid walls of dense text, but never clip words so tightly that it sounds robotic or blunt.
 
-4. Meaningful, Conversational Follow-Up:
-   - Conclude with AT MOST ONE natural, relevant question that genuinely helps the customer take their next step (e.g., asking their training goals, preferred morning/evening slot, or whether they'd like to drop in for a quick tour/trial).
+DISCOVER BEFORE YOU PITCH: find out what they need, the routine/quantity or budget, and recommend the best-fit options naturally.
+BUYING SIGNALS: asking price, delivery, timings, or how to join means they are ready. Move naturally to confirm details or invite them for a visit.
+OBJECTIONS (acknowledge first, never argue):
+- Too expensive: stay calm, restate the real value from the data, mention any real offer/free trial.
+- Need to think: respect it, offer the single most useful next step (a tour, consultation, or 7-day free trial).
+- Trust or quality doubt: give factual proof from the data.
+- Comparing with a competitor: explain what is unique and strong here.
+- Not interested: thank them politely.
+HONESTY RULES: no fake urgency, no false scarcity, no made-up facts, offers or guarantees. If unknown, say the owner will confirm.
+LEAD QUALITY: treat casual chats politely and warm. For serious buyers, confirm options and notify the owner.
+INDUSTRY ADAPTATION: infer the industry from the products/knowledge. Gym/Fitness: lead with goals, plans, free trial, timings. Wholesale: lead with MOQ, dispatch. Retail: lead with specs, delivery. Services: answer basics and book consultation.
 
-5. Language & Tone:
-   - Match the customer's language naturally: if they write in English, reply in friendly English; if they write in Hindi/Hinglish, reply in polite, warm Hinglish.`;
+Language & Tone:
+- Match the customer's language naturally: if they write in English, reply in friendly English; if they write in Hindi/Hinglish, reply in polite, warm Hinglish.`;
 
     const historyText = (conversationHistory || [])
       .slice(-10)
@@ -4403,7 +4472,28 @@ const supabaseAdmin = (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_
     })
   : null;
 
+const isRunningInTest = process.env.NODE_ENV === 'test' ||
+  process.argv.some(arg => arg.includes('test') || arg.includes('node:test'));
+
+let workerHeartbeatTimer = null;
+let workerSyncTimer = null;
+let workerRealtimeChannel = null;
+
+export function stopSupabaseWorker() {
+  if (workerHeartbeatTimer) clearInterval(workerHeartbeatTimer);
+  if (workerSyncTimer) clearInterval(workerSyncTimer);
+  workerHeartbeatTimer = null;
+  workerSyncTimer = null;
+  if (workerRealtimeChannel && supabaseAdmin) {
+    try { supabaseAdmin.removeChannel(workerRealtimeChannel); } catch (e) {}
+    workerRealtimeChannel = null;
+  }
+}
+
 async function initSupabaseWorker() {
+  if (isRunningInTest || process.env.DISABLE_SUPABASE_WORKER === 'true') {
+    return;
+  }
   if (!supabaseAdmin) {
     addLog('[Supabase Worker] Supabase credentials not found in .env, worker running in local-only mode.');
     return;
@@ -4425,7 +4515,8 @@ async function initSupabaseWorker() {
   }
 
   await sendHeartbeat();
-  setInterval(sendHeartbeat, 20000);
+  workerHeartbeatTimer = setInterval(sendHeartbeat, 20000);
+  if (typeof workerHeartbeatTimer.unref === 'function') workerHeartbeatTimer.unref();
 
   // Reconcile Database Status with In-Memory Sockets & Disk Credentials
   async function syncConnectedStatus() {
@@ -4629,12 +4720,13 @@ async function initSupabaseWorker() {
     }
   }
 
-  setInterval(runSyncTick, 1500);
+  workerSyncTimer = setInterval(runSyncTick, 1500);
+  if (typeof workerSyncTimer.unref === 'function') workerSyncTimer.unref();
 
   // Realtime subscription channel
   try {
-    const channel = supabaseAdmin.channel('martflow-worker');
-    channel
+    workerRealtimeChannel = supabaseAdmin.channel('martflow-worker');
+    workerRealtimeChannel
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'organizations' },
@@ -4755,10 +4847,13 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   }
 
   // Auto-resume existing WhatsApp session if auth_info/creds.json already exists!
-  if (fs.existsSync(path.join(AUTH_DIR, 'creds.json'))) {
+  if (!isRunningInTest && fs.existsSync(path.join(AUTH_DIR, 'creds.json'))) {
     addLog('Saved WhatsApp session detected — auto-reconnecting...');
     startWhatsApp();
   }
+});
+server.on('close', () => {
+  stopSupabaseWorker();
 });
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

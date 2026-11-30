@@ -3627,16 +3627,21 @@
           return;
         }
 
+        const escCsv = (v) => {
+          let s = String(v ?? '');
+          if (/^\s*[=+@\t\r-]/i.test(s)) s = "'" + s;
+          return `"${s.replace(/"/g, '""')}"`;
+        };
         const headers = ['Buyer Name', 'Phone', 'City', 'Product Inquired', 'Message', 'Brochure Sent', 'Status', 'Date'];
         const rows = leads.map(l => [
-          `"${(l.buyer_name || '').replace(/"/g, '""')}"`,
-          `"${l.buyer_phone || ''}"`,
-          `"${(l.buyer_city || '').replace(/"/g, '""')}"`,
-          `"${(l.product_inquired || '').replace(/"/g, '""')}"`,
-          `"${(l.query_message || '').replace(/"/g, '""')}"`,
-          (l.pdf_brochure_sent || l.brochure_sent) ? 'Yes' : 'No',
-          l.status || 'new',
-          new Date(l.created_at).toLocaleString('en-IN')
+          escCsv(l.buyer_name || ''),
+          escCsv(l.buyer_phone || ''),
+          escCsv(l.buyer_city || ''),
+          escCsv(l.product_inquired || ''),
+          escCsv(l.query_message || ''),
+          escCsv((l.pdf_brochure_sent || l.brochure_sent) ? 'Yes' : 'No'),
+          escCsv(l.status || 'new'),
+          escCsv(l.created_at ? new Date(l.created_at).toLocaleString('en-IN') : '')
         ]);
 
         const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
@@ -4730,6 +4735,15 @@
 
     async function disconnectWaSession() {
       if (!currentOrg) return;
+      const confirmed = await showAppConfirm({
+        title: 'Disconnect WhatsApp',
+        message: 'Are you sure you want to disconnect this WhatsApp number? Inbound leads will not receive autonomous AI responses until reconnected.',
+        icon: '⚠️',
+        confirmText: 'Yes, Disconnect',
+        cancelText: 'Cancel',
+        isDanger: true
+      });
+      if (!confirmed) return;
       if (waQrPollTimer) {
         clearInterval(waQrPollTimer);
         waQrPollTimer = null;

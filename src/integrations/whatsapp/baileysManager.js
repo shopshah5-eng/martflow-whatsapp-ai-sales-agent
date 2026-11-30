@@ -50,6 +50,7 @@ async function getBaileysVersion() {
 }
 
 const pdfBufferCache = new Map();
+const MAX_PDF_CACHE_ENTRIES = 20;
 async function getPdfBuffer(orgId, url) {
   if (!url) return null;
   const cacheKey = `${orgId || 'global'}:${url}`;
@@ -58,6 +59,10 @@ async function getPdfBuffer(orgId, url) {
     const { getSafeAttachmentBuffer } = await import('../../services/storageSecurity.js');
     const buf = await getSafeAttachmentBuffer(orgId, url);
     if (buf) {
+      if (pdfBufferCache.size >= MAX_PDF_CACHE_ENTRIES) {
+        const oldestKey = pdfBufferCache.keys().next().value;
+        if (oldestKey) pdfBufferCache.delete(oldestKey);
+      }
       pdfBufferCache.set(cacheKey, buf);
       return buf;
     }

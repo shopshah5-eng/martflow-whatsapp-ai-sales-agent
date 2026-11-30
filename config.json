@@ -1,5 +1,5 @@
 {
-  "companyName": "Bharat PackTech Machinery",
+  "companyName": "The Forge Amritsar",
   "cityBase": "Delhi NCR / Ludhiana Dispatch Hub",
   "geminiApiKey": "",
   "ownerAlertPhone": "",
@@ -187,5 +187,10 @@
         }
       ]
     }
-  ]
+  ],
+  "businessType": "gym",
+  "companyCity": "Amritsar",
+  "websiteUrl": "https://the-forge-amritsar.vercel.app",
+  "welcomeMessage": "Hey! Welcome to The Forge Amritsar 😊 We're located in Ranjit Avenue (Mon-Sat, 6 AM - 10 PM). Are you looking for flexible monthly access, our 12-week transformation plan, or 1-on-1 floor coaching?",
+  "catalogPdfName": "The_Forge_Amritsar_Membership_Guide_2026.pdf"
 }

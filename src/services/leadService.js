@@ -199,7 +199,7 @@ export class LeadService {
   // Sanitize CSV cell against formula injection (Item 27)
   static sanitizeCsvCell(value) {
     let str = String(value ?? '');
-    if (/^[=+@-]/i.test(str)) {
+    if (/^\s*[=+@\t\r-]/i.test(str)) {
       return "'" + str;
     }
     return str;
