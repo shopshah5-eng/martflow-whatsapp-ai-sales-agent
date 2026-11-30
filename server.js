@@ -2026,6 +2026,27 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
     // to notify the owner. Continue the normal conversation and retain leads.
     // Explicit requests for a human have their own cooldown and take priority.
     if (!msg.key.fromMe && !isFromOwner && ownerTarget && ownerTarget !== senderPhone && freshOrg.wa_owner_alerts !== false && senderPhone) {
+      // Immediate Payment QR Request Alert to Owner (Without entering manual mode)
+      const isPaymentQrAsk = (/\b(?:qr|scanner|scan|barcode)\b/i.test(buyerWrittenText) &&
+        /\b(?:pay|payment|upi|bhejo|send|share|karna|karu|de\s*do|code|scanner)\b/i.test(buyerWrittenText)) ||
+        /\b(?:qr\s*code|payment\s*qr|scanner\s*bhejo|qr\s*bhejo|scan\s*karna|pay\s*karna)\b/i.test(buyerWrittenText);
+
+      if (isPaymentQrAsk) {
+        const allowedQrAlert = await shouldSendAlert({ orgId, buyerPhone: senderPhone, kind: 'payment_qr_request', cooldownMs: 3 * 60 * 1000, supabaseAdmin: (supabaseAdmin && isOrgUuid ? supabaseAdmin : null) });
+        if (allowedQrAlert) {
+          const alertTitle = freshOrg.name === 'TapGrow' ? 'TapGrow — Payment QR Code Requested' : 'Payment QR Code Requested';
+          const alertText = `💰 *${alertTitle}*\n` +
+            `👤 *Customer:* ${pushName || 'Buyer'}\n` +
+            `📱 *Phone:* +${senderPhone}\n` +
+            `💬 *Message:* "${buyerWrittenText.slice(0, 300)}"\n\n` +
+            `⚡ *Customer requested the payment QR code / scanner to pay!*\n` +
+            `🤖 *Bot Mode:* AUTO-REPLY ACTIVE (Bot is dispatching the QR; NOT in manual mode).\n` +
+            `🔗 *WhatsApp:* https://wa.me/${senderPhone}`;
+          const sent = await sendOwnerAlert(activeSock, ownerTarget, alertText);
+          if (sent) await recordAlertSent({ orgId, buyerPhone: senderPhone, kind: 'payment_qr_request', supabaseAdmin: (supabaseAdmin && isOrgUuid ? supabaseAdmin : null) });
+        }
+      }
+
       const qualified = leadAlertQualifier.evaluate({ orgId, phone: senderPhone, text: buyerWrittenText });
       if (qualified.shouldAlert) {
         const kind = qualified.reason === 'human_request' ? 'human_request' : 'hot_lead';
@@ -2806,6 +2827,7 @@ async function generateShortSalesReply({ organizationId, org, lead, incomingText
   const qLower = (incomingText || '').toLowerCase();
   const isCatalogRequest = /catalog|catalogue|brochure|pdf|price\s*list|rate\s*list|details/i.test(qLower);
   const isImageRequest = /photo|image|pic|dikhao|bhejo|dekhna/i.test(qLower);
+  const isQrRequest = /\b(?:qr|scanner|scan|barcode)\b|qr\s*code|payment\s*qr|scanner\s*bhejo|qr\s*bhejo/i.test(qLower);
 
   let matchedBrochureUrl = null;
   let matchedBrochureName = null;
@@ -2814,7 +2836,8 @@ async function generateShortSalesReply({ organizationId, org, lead, incomingText
   const fallbackPdfName = org?.catalog_pdf_name || orgName;
   if ((prodWithPdf || fallbackPdfUrl) && isCatalogRequest) {
     matchedBrochureUrl = prodWithPdf?.brochure_url || fallbackPdfUrl;
-    matchedBrochureName = ((prodWithPdf?.name || fallbackPdfName || 'Catalog')).replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
+    const preferredPdfName = prodWithPdf?.brochure_filename || org?.catalog_pdf_name || prodWithPdf?.name || fallbackPdfName || 'Catalog';
+    matchedBrochureName = preferredPdfName.endsWith('.pdf') ? preferredPdfName : `${preferredPdfName.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
   }
 
   // Customer photo dispatch: once per product per chat, max 3 photos per conversation, never for out of stock items
@@ -2823,6 +2846,16 @@ async function generateShortSalesReply({ organizationId, org, lead, incomingText
   let matchedImageCaption = null;
   const convPhotoKey = getConversationTrackingKey(organizationId, lead);
   const sentPhotosForChat = conversationSentPhotos.get(convPhotoKey) || new Set();
+
+  // QR Code / Scanner explicit request handling: always send the QR image if available
+  if (isQrRequest) {
+    const qrProd = products.find(p => p.image_url || p.imageUrl);
+    const orgQrImage = qrProd?.image_url || qrProd?.imageUrl;
+    if (orgQrImage) {
+      matchedImageUrl = orgQrImage;
+      matchedImageCaption = 'Scan to pay with any UPI app (Google Pay, PhonePe, Paytm) — UPI ID: saraitaj6-2@okaxis (Payee: Taj)';
+    }
+  }
 
   if (sentPhotosForChat.size < 3) {
     let targetProd = null;
@@ -2889,10 +2922,13 @@ async function generateShortSalesReply({ organizationId, org, lead, incomingText
 
   if (geminiKey && geminiKey.length > 10) {
     const adPromptContext = clickedAdInfo ? `\nActive Reel/Ad Context:\n${clickedAdInfo}\n` : '';
+    const pdfPromptContext = (prodWithPdf || fallbackPdfUrl)
+      ? `\nOfficial PDF Guide / Brochure:\nAn official PDF document ("${matchedBrochureName || org?.catalog_pdf_name || 'Guide.pdf'}") is available and automatically sent when the customer asks for a PDF, catalog, brochure, rate list, or price list. If asked, acknowledge that the official PDF guide is being shared with them right here.\n`
+      : '';
     const systemInstruction = `You are a real, busy business founder/manager on WhatsApp for "${orgName}" (${cityBase}).
 Catalog & Pricing Knowledge:
 ${catalogContext || 'Standard verified offerings apply.'}
-${extraKnowledge}${memoryContext}${adPromptContext}
+${extraKnowledge}${memoryContext}${adPromptContext}${pdfPromptContext}
 
 AD, MEDIA & LIVE INQUIRY RULE:
 (a) If the customer asks about an item in a video, reel, or advertisement WITHOUT sharing a photo or specific product name (and no Clicked Ad Info is present), share the relevant category price range or model range strictly from the active catalog in 1 concise line, and ask them to share a quick screenshot or specify their target model/specifications and required quantity.
@@ -2912,6 +2948,12 @@ NO-PRICE-LIST & GROUNDING SAFETY RULE:
 
 ORDER INTENT RULE:
 When a buyer clearly wants to place an order (gives items, size, quantity, address/city, or asks for payment details), acknowledge politely that their order details have been noted and the owner will finalize dispatch and payment shortly.
+
+UPCOMING CARDS & CARD VARIETY RULE:
+(Applies only if the active catalog sells NFC / Review Cards)
+If the workspace sells smart/review cards and the customer asks whether you have only this card, or asks if other cards/varieties are available (e.g. "do you have only this card?", "does you have only this card", "sirf yahi card hai kya?", "aur koi card hai?", "other cards available?"):
+You MUST state: "Abhi to hamare paas yahi card hai (Google Review NFC + QR Card), lekin future mein Instagram account card, WhatsApp card, Menu / Services card, aur All-in-One card bhi aa rahe hain!"
+Then ask if you can set up the Google Review card for their business today.
 
 WEBSITE PRODUCT & BUY-LINK RULE:
 1. Answer buyer questions about products (pricing, specifications, availability) strictly from the catalog data above.
@@ -3004,6 +3046,11 @@ STRICT LENGTH RULE:
           let reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
           if (reply) {
             reply = reply.replace(/^["']|["']$/g, '').trim();
+            const isOnlyThisCardQuery = (orgName === 'TapGrow' || products.some(p => (p.name || '').toLowerCase().includes('card'))) &&
+              /\b(?:only\s*(?:this|one)\s*card|sirf\s*(?:yehi|yahi|ek)\s*card|aur\s*(?:bhi\s*)?(?:koi\s*)?card|other\s*cards?|more\s*cards?|aur\s*cards?|instagram\s*card|whatsapp\s*card|menu\s*card|all\s*in\s*one)\b/i.test(qLower);
+            if (isOnlyThisCardQuery && (!reply.toLowerCase().includes('instagram') || !reply.toLowerCase().includes('whatsapp'))) {
+              reply = 'Abhi to hamare paas yahi card hai (Google Review NFC + QR Card), lekin future mein Instagram account card, WhatsApp card, Menu / Services card, aur All-in-One card bhi aa rahe hain! 😊 Abhi aapke business ke liye kitne Google Review cards prepare karein?';
+            }
             return {
               reply,
               products: products || [],
@@ -3029,8 +3076,17 @@ STRICT LENGTH RULE:
     conversationHistory
   });
 
+  const isOnlyThisCardQuery = (orgName === 'TapGrow' || products.some(p => (p.name || '').toLowerCase().includes('card'))) &&
+    /\b(?:only\s*(?:this|one)\s*card|sirf\s*(?:yehi|yahi|ek)\s*card|aur\s*(?:bhi\s*)?(?:koi\s*)?card|other\s*cards?|more\s*cards?|aur\s*cards?|instagram\s*card|whatsapp\s*card|menu\s*card|all\s*in\s*one)\b/i.test(qLower);
+  let finalFallbackReply = fallbackObj?.reply;
+  if (isOnlyThisCardQuery) {
+    finalFallbackReply = 'Abhi to hamare paas yahi card hai (Google Review NFC + QR Card), lekin future mein Instagram account card, WhatsApp card, Menu / Services card, aur All-in-One card bhi aa rahe hain! 😊 Abhi aapke business ke liye kitne Google Review cards prepare karein?';
+  } else if (!finalFallbackReply) {
+    finalFallbackReply = `Ji Namaste! ${orgName} mein aapka swagat hai. Batayein aapko kis model ki requirement hai?`;
+  }
+
   return {
-    reply: fallbackObj?.reply || `Ji Namaste! ${orgName} mein aapka swagat hai. Batayein aapko kis model ki requirement hai?`,
+    reply: finalFallbackReply,
     products: products || [],
     matchedBrochureUrl: matchedBrochureUrl || fallbackObj?.matchedBrochureUrl,
     matchedBrochureName: matchedBrochureName || fallbackObj?.matchedBrochureName,
