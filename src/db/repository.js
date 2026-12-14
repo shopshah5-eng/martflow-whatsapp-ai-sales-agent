@@ -42,6 +42,9 @@ class TenantRepository {
   }
 
   getSupabase() {
+    if (process.env.USE_LOCAL_DB === 'true') {
+      return null;
+    }
     if (this.supabase) return this.supabase;
     if (this.isProduction && process.env.USE_LOCAL_DB !== 'true') {
       throw new DatabaseUnavailableError('Supabase service role credentials not configured in production.');

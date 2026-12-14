@@ -49,6 +49,7 @@ import { leadAlertQualifier } from './src/services/leadAlertQualification.js';
 import takeoverService, {
   DEFAULT_MANUAL_MODE_MS,
   DEFAULT_HOT_COOLDOWN_MS,
+  candidatePhones,
   takeoverCustomer,
   releaseCustomer,
   isCustomerInManualMode,
@@ -2069,16 +2070,97 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
           return;
         }
       } else {
-        sLead = {
-          id: 'test_lead_' + senderPhone,
-          buyer_name: pushName,
-          buyer_phone: senderPhone,
-          quota_admitted: true
-        };
-        const isOrgAutoReplyOff = freshOrg && freshOrg.wa_auto_reply === false;
-        if (isOrgAutoReplyOff) {
-          addLog(`[AI Muted] Auto reply is disabled for organization ${freshOrg.name || orgId}.`);
-          return;
+        const localCandidates = candidatePhones(senderPhone);
+        const existingLocalOrg = db.findById('organizations', orgId);
+        if (process.env.USE_LOCAL_DB === 'true' && existingLocalOrg && senderPhone) {
+          let localLead = db.findOne('leads', l =>
+            (l.organization_id === orgId || l.org_id === orgId) &&
+            localCandidates.includes(normalizeIndianPhone(l.buyer_phone || l.phone))
+          );
+          if (!localLead) {
+            localLead = db.insert('leads', {
+              organization_id: orgId,
+              org_id: orgId,
+              buyer_name: pushName || 'Customer',
+              buyer_phone: senderPhone,
+              query_message: (incomingText || '').slice(0, 500),
+              requirement: (incomingText || '').slice(0, 500),
+              status: 'new',
+              source: 'WhatsApp',
+              quota_admitted: true
+            });
+          } else if (incomingText) {
+            db.update('leads', localLead.id, {
+              query_message: (incomingText || '').slice(0, 500),
+              updated_at: new Date().toISOString()
+            });
+          }
+          sLead = {
+            ...localLead,
+            id: localLead.id,
+            buyer_name: localLead.buyer_name || pushName,
+            buyer_phone: localLead.buyer_phone || senderPhone,
+            quota_admitted: true
+          };
+
+          let localConv = db.findOne('conversations', c =>
+            (c.organization_id === orgId || c.org_id === orgId) &&
+            (c.lead_id === localLead.id || localCandidates.includes(normalizeIndianPhone(c.buyer_phone)))
+          );
+          if (!localConv) {
+            localConv = db.insert('conversations', {
+              organization_id: orgId,
+              org_id: orgId,
+              lead_id: localLead.id,
+              buyer_phone: senderPhone,
+              mode: 'auto',
+              last_message_preview: (isAudio ? '[Voice Note Audio]' : incomingText).slice(0, 160)
+            });
+          }
+          sbConvId = localConv.id;
+          db.insert('messages', {
+            organization_id: orgId,
+            org_id: orgId,
+            conversation_id: sbConvId,
+            sender: 'buyer',
+            sender_type: 'buyer',
+            text: isAudio ? '[Voice Note Audio]' : incomingText,
+            content: isAudio ? '[Voice Note Audio]' : incomingText
+          });
+          db.update('conversations', sbConvId, {
+            last_message_preview: (isAudio ? '[Voice Note Audio]' : incomingText).slice(0, 160),
+            updated_at: new Date().toISOString()
+          });
+
+          const isOrgAutoReplyOff = freshOrg && freshOrg.wa_auto_reply === false;
+          if (isOrgAutoReplyOff) {
+            addLog(`[AI Muted] Auto reply is disabled for organization ${freshOrg.name || orgId}.`);
+            return;
+          }
+          if (isFromOwner || isSelfChat) {
+            if (localConv.mode === 'manual' || localConv.mode === 'human') {
+              db.update('conversations', sbConvId, { mode: 'auto' });
+            }
+          } else if (localConv.mode === 'manual' || localConv.mode === 'human') {
+            const activeCheck = await isCustomerInManualMode({ orgId, buyerPhone: senderPhone, supabaseAdmin: null });
+            if (activeCheck.inManualMode) {
+              addLog(`[Manual Mode] Conversation for +${senderPhone} is paused in active manual mode (${activeCheck.remainingMinutes || 0}m remaining).`);
+              return;
+            }
+            db.update('conversations', sbConvId, { mode: 'auto' });
+          }
+        } else {
+          sLead = {
+            id: 'test_lead_' + senderPhone,
+            buyer_name: pushName,
+            buyer_phone: senderPhone,
+            quota_admitted: true
+          };
+          const isOrgAutoReplyOff = freshOrg && freshOrg.wa_auto_reply === false;
+          if (isOrgAutoReplyOff) {
+            addLog(`[AI Muted] Auto reply is disabled for organization ${freshOrg.name || orgId}.`);
+            return;
+          }
         }
       }
 
@@ -2222,6 +2304,18 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
           convHistory = [];
         }
       } catch (e) {}
+    } else if (process.env.USE_LOCAL_DB === 'true' && sbConvId) {
+      try {
+        const localMsgs = db.find('messages', m => m.conversation_id === sbConvId && (m.organization_id === orgId || m.org_id === orgId))
+          .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+          .slice(-20);
+        convHistory = localMsgs.map(m => ({
+          role: m.sender === 'ai' || m.sender_type === 'ai' ? 'ai' : 'buyer',
+          text: m.text || m.content || ''
+        }));
+        const isTopicResetOrCorrection = /check\s*again|astrology|tarot|kundli|wrong|galat|kuch\s*aur|ye\s*nahi|dusra|talking\s*about|alhaada|services/i.test(incomingText || '');
+        if (isTopicResetOrCorrection) convHistory = [];
+      } catch (e) {}
     }
 
     // Fast check BEFORE calling Gemini: if buyerText is a short closing/acknowledgment
@@ -2241,6 +2335,19 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
             text: ackReply
           });
           await supabaseAdmin.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', sbConvId);
+        } catch (e) {}
+      } else if (process.env.USE_LOCAL_DB === 'true' && sbConvId) {
+        try {
+          db.insert('messages', {
+            organization_id: orgId,
+            org_id: orgId,
+            conversation_id: sbConvId,
+            sender: 'ai',
+            sender_type: 'ai',
+            text: ackReply,
+            content: ackReply
+          });
+          db.update('conversations', sbConvId, { last_message_preview: ackReply.slice(0, 160), updated_at: new Date().toISOString() });
         } catch (e) {}
       }
     // Update conversation memory summary with verified customer requirement
@@ -2283,7 +2390,7 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
 
     addLog(`AI reply sent to +${senderPhone}: "${aiReplyObj.reply.slice(0, 40)}..."`);
 
-    // Record AI reply in Supabase
+    // Record AI reply in Supabase or local DB
     if (supabaseAdmin && sbConvId) {
       try {
         await supabaseAdmin.from('messages').insert({
@@ -2308,6 +2415,22 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
       } catch (memUpdateErr) {
         addLog(`[Memory Warning] Failed to update conversation memory: ${memUpdateErr.message}`);
       }
+    } else if (process.env.USE_LOCAL_DB === 'true' && sbConvId) {
+      try {
+        db.insert('messages', {
+          organization_id: orgId,
+          org_id: orgId,
+          conversation_id: sbConvId,
+          sender: 'ai',
+          sender_type: 'ai',
+          text: aiReplyObj.reply,
+          content: aiReplyObj.reply
+        });
+        db.update('conversations', sbConvId, {
+          last_message_preview: aiReplyObj.reply.slice(0, 160),
+          updated_at: new Date().toISOString()
+        });
+      } catch (e) {}
     }
 
     // Owner notifications are handled once above using buyer-written text;
@@ -2425,11 +2548,11 @@ async function startOrgWhatsApp(orgId, forceNew = false) {
     if (forceNew) {
       try {
         fs.rmSync(sessionDir, { recursive: true, force: true });
-        await deleteRemoteSession(orgId);
+        if (supabaseAdmin) await deleteRemoteSession(orgId);
       } catch (e) {}
     } else {
       const credsFile = path.join(sessionDir, 'creds.json');
-      if (!fs.existsSync(credsFile)) {
+      if (!fs.existsSync(credsFile) && supabaseAdmin) {
         await restoreSessionFromSupabase(orgId);
       }
     }
@@ -2491,6 +2614,12 @@ async function startOrgWhatsApp(orgId, forceNew = false) {
               wa_qr_data_url: sessionObj.state.qrDataUrl,
               wa_command: null
             }).eq('id', orgId);
+          } else if (process.env.USE_LOCAL_DB === 'true') {
+            db.update('organizations', orgId, {
+              wa_status: 'qr_ready',
+              wa_qr_data_url: sessionObj.state.qrDataUrl,
+              wa_command: null
+            });
           }
         } catch (e) {}
       }
@@ -2524,11 +2653,19 @@ async function startOrgWhatsApp(orgId, forceNew = false) {
             wa_pairing_code: null,
             wa_command: null
           }).eq('id', orgId);
+          try {
+            await backupSessionToSupabase(orgId);
+          } catch (e) {}
+        } else if (process.env.USE_LOCAL_DB === 'true') {
+          db.update('organizations', orgId, {
+            wa_status: 'connected',
+            wa_connected_number: sessionObj.state.connectedNumber,
+            bot_whatsapp_number: sessionObj.state.connectedNumber,
+            wa_qr_data_url: null,
+            wa_pairing_code: null,
+            wa_command: null
+          });
         }
-
-        try {
-          await backupSessionToSupabase(orgId);
-        } catch (e) {}
       }
 
       if (connection === 'close') {
@@ -2550,6 +2687,14 @@ async function startOrgWhatsApp(orgId, forceNew = false) {
               wa_pairing_code: null,
               wa_command: null
             }).eq('id', orgId);
+          } else if (process.env.USE_LOCAL_DB === 'true') {
+            db.update('organizations', orgId, {
+              wa_status: 'disconnected',
+              wa_connected_number: null,
+              wa_qr_data_url: null,
+              wa_pairing_code: null,
+              wa_command: null
+            });
           }
         } else {
           const isRestart = statusCode === DisconnectReason.restartRequired || statusCode === 515;
@@ -2636,14 +2781,19 @@ baileysManager.getInstance = function(orgId) {
     }
     fs.rmSync(inst.authDir, { recursive: true, force: true });
     const isOrgUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId);
-    const remoteRemoved = await deleteRemoteSession(orgId);
-    if (supabaseAdmin && isOrgUuid && !remoteRemoved) throw new Error('Failed to remove remote WhatsApp session.');
     if (supabaseAdmin && isOrgUuid) {
+      const remoteRemoved = await deleteRemoteSession(orgId);
+      if (!remoteRemoved) throw new Error('Failed to remove remote WhatsApp session.');
       const { error } = await supabaseAdmin.from('organizations').update({
         wa_status: 'disconnected', wa_connected_number: null,
         wa_qr_data_url: null, wa_pairing_code: null, wa_command: null
       }).eq('id', orgId);
       if (error) throw new Error(`Failed to update WhatsApp status: ${error.message}`);
+    } else if (process.env.USE_LOCAL_DB === 'true') {
+      db.update('organizations', orgId, {
+        wa_status: 'disconnected', wa_connected_number: null,
+        wa_qr_data_url: null, wa_pairing_code: null, wa_command: null
+      });
     }
     return { ok: true };
   };
@@ -2840,7 +2990,7 @@ async function generateShortSalesReply({ organizationId, org, lead, incomingText
       .join('\n');
   }
   const extraKnowledge = orgKnowledge
-    ? `\nBusiness & Service Knowledge Base:\n${orgKnowledge.slice(0, 10000)}\n`
+    ? `\nBusiness & Service Knowledge Base:\n${orgKnowledge.slice(0, 26000)}\n`
     : '';
   const memoryContext = customerMemory?.summary_text
     ? `\nVerified Customer Context:\n- Summary: ${customerMemory.summary_text}\n- Inquired: ${customerMemory.buyer_requirements || 'Standard'}\n`
@@ -2913,7 +3063,10 @@ async function generateShortSalesReply({ organizationId, org, lead, incomingText
     const orgQrImage = qrProd?.image_url || qrProd?.imageUrl;
     if (orgQrImage) {
       matchedImageUrl = orgQrImage;
-      matchedImageCaption = 'Scan to pay with any UPI app (Google Pay, PhonePe, Paytm) — UPI ID: saraitaj6-2@okaxis (Payee: Taj)';
+      const isTapGrow = orgName === 'TapGrow' || (qrProd?.name || '').toLowerCase().includes('tapgrow');
+      matchedImageCaption = isTapGrow
+        ? 'Scan to pay with any UPI app (Google Pay, PhonePe, Paytm) — UPI ID: saraitaj6-2@okaxis (Payee: Taj)'
+        : `${qrProd.name} (${qrProd.price_raw || 'Price on request'})`;
     }
   }
 
@@ -3051,25 +3204,25 @@ COMMUNICATION GUIDELINES:
 2. Helpful & Relevant Answers (Zero Robotic Jargon, Zero Unnecessary Dumping):
    - Answer what the customer actually asked about simply and clearly.
    - Do NOT throw internal codes (e.g. "SKU", "Flex 12") or legalistic conditions at the customer without explaining them naturally.
-   - When asked about plans/rates: Give a friendly, well-formatted summary of the key options (e.g. Off-Peak ₹1,499/mo, Flex all-hours ₹2,999/mo, or long-term packages), mention the 7-Day Free Trial if relevant, and ask what their training routine or schedule is.
-   - When asked about location or timings: Share the clear address, landmarks, and opening hours warmly.
+   - When asked about plans/rates: Give a friendly, well-formatted summary of the key options and starting prices strictly from the active catalog, and ask one relevant qualifying question to move toward booking or purchase.
+   - When asked about location or timings: Share the clear address, landmarks, and opening hours warmly (if available in the knowledge base).
    - When asked for a PDF or brochure: Warmly confirm that the official PDF guide is being shared with them right here.
 
 3. Balanced, Natural Formatting:
    - Format cleanly for mobile WhatsApp reading (2 to 4 friendly, easy-to-read sentences or clean bullet points).
    - Avoid walls of dense text, but never clip words so tightly that it sounds robotic or blunt.
 
-DISCOVER BEFORE YOU PITCH: find out what they need, the routine/quantity or budget, and recommend the best-fit options naturally.
-BUYING SIGNALS: asking price, delivery, timings, or how to join means they are ready. Move naturally to confirm details or invite them for a visit.
+DISCOVER BEFORE YOU PITCH: find out what they need, the routine/quantity or vehicle/specification, and recommend the best-fit options naturally.
+BUYING SIGNALS: asking price, delivery, timings, or how to book/join means they are ready. Move naturally to confirm details or invite them to book a slot.
 OBJECTIONS (acknowledge first, never argue):
-- Too expensive: stay calm, restate the real value from the data, mention any real offer/free trial.
-- Need to think: respect it, offer the single most useful next step (a tour, consultation, or 7-day free trial).
+- Too expensive: stay calm, restate the real value from the data, mention any real offer or warranty listed in the knowledge base.
+- Need to think: respect it, offer the single most useful next step (a studio visit, inspection, consultation, or trial if listed in the knowledge base).
 - Trust or quality doubt: give factual proof from the data.
 - Comparing with a competitor: explain what is unique and strong here.
 - Not interested: thank them politely.
 HONESTY RULES: no fake urgency, no false scarcity, no made-up facts, offers or guarantees. If unknown, say the owner will confirm.
 LEAD QUALITY: treat casual chats politely and warm. For serious buyers, confirm options and notify the owner.
-INDUSTRY ADAPTATION: infer the industry from the products/knowledge. Gym/Fitness: lead with goals, plans, free trial, timings. Wholesale: lead with MOQ, dispatch. Retail: lead with specs, delivery. Services: answer basics and book consultation.
+INDUSTRY ADAPTATION: infer the industry from the products/knowledge. Automotive Detailing / PPF: lead with car make, model, and colour, explain PPF vs Ceramic/Graphene clearly, quote "starting from" GST-inclusive rates, and book a slot. Gym/Fitness: lead with goals, plans, free trial, timings. Wholesale: lead with MOQ, dispatch. Retail: lead with specs, delivery. Services: answer basics and book consultation.
 
 Language & Tone:
 - Match the customer's language naturally: if they write in English, reply in friendly English; if they write in Hindi/Hinglish, reply in polite, warm Hinglish.`;
@@ -3104,7 +3257,7 @@ Language & Tone:
                 }
               ],
               generationConfig: {
-                maxOutputTokens: 160,
+                maxOutputTokens: 600,
                 temperature: 0.45
               }
             })
@@ -3113,7 +3266,8 @@ Language & Tone:
 
         if (resp.ok) {
           const data = await resp.json();
-          let reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          const parts = data?.candidates?.[0]?.content?.parts || [];
+          let reply = parts.filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('').trim();
           if (reply) {
             reply = reply.replace(/^["']|["']$/g, '').trim();
             const isOnlyThisCardQuery = (orgName === 'TapGrow' || products.some(p => (p.name || '').toLowerCase().includes('card'))) &&
@@ -4042,8 +4196,13 @@ app.get('/api/config', authenticate, requireConversationAccess, requireRole(['ow
         companyName: org.name || settings.company_name || 'MartFlow AI',
         cityBase: org.company_city || settings.city_base || 'Delhi NCR',
         ownerAlertPhone: org.owner_alert_number || settings.escalation_phone || '',
+        botWhatsappNumber: org.bot_whatsapp_number || '',
+        businessType: org.business_type || 'auto',
         replyDelaySec: settings.reply_delay_sec ?? org.reply_delay_sec ?? 3,
-        autoReplyEnabled: org.auto_reply_enabled ?? settings.auto_reply_enabled ?? true,
+        autoReplyEnabled: org.wa_auto_reply ?? org.auto_reply_enabled ?? settings.auto_reply_enabled ?? true,
+        autoPdfEnabled: org.wa_auto_pdf ?? org.auto_pdf_enabled ?? true,
+        ownerAlertsEnabled: org.wa_owner_alerts ?? org.owner_alerts_enabled ?? true,
+        welcomeMessage: org.wa_welcome_message || org.welcome_message || '',
         replyWithVoiceNotes: org.reply_with_voice_notes ?? false,
         hasGeminiKey: Boolean(process.env.GEMINI_API_KEY)
       }
@@ -4055,20 +4214,45 @@ app.get('/api/config', authenticate, requireConversationAccess, requireRole(['ow
 
 app.post('/api/config', authenticate, requireConversationAccess, requireRole(['owner', 'admin']), async (req, res) => {
   try {
-    const { companyName, cityBase, ownerAlertPhone, replyDelaySec, autoReplyEnabled, replyWithVoiceNotes } = req.body;
+    const {
+      companyName,
+      cityBase,
+      ownerAlertPhone,
+      botWhatsappNumber,
+      replyDelaySec,
+      autoReplyEnabled,
+      autoPdfEnabled,
+      ownerAlertsEnabled,
+      welcomeMessage,
+      replyWithVoiceNotes
+    } = req.body;
     const updates = {};
     if (typeof companyName === 'string' && companyName.trim()) updates.name = companyName.trim();
     if (typeof cityBase === 'string') updates.company_city = cityBase.trim();
     if (typeof ownerAlertPhone === 'string') updates.owner_alert_number = ownerAlertPhone.trim();
+    if (typeof botWhatsappNumber === 'string') updates.bot_whatsapp_number = botWhatsappNumber.trim();
     if (replyDelaySec !== undefined) updates.reply_delay_sec = Math.max(0, Math.min(60, Number(replyDelaySec) || 0));
     if (typeof autoReplyEnabled === 'boolean') {
       updates.auto_reply_enabled = autoReplyEnabled;
       updates.wa_auto_reply = autoReplyEnabled;
     }
+    if (typeof autoPdfEnabled === 'boolean') {
+      updates.auto_pdf_enabled = autoPdfEnabled;
+      updates.wa_auto_pdf = autoPdfEnabled;
+    }
+    if (typeof ownerAlertsEnabled === 'boolean') {
+      updates.owner_alerts_enabled = ownerAlertsEnabled;
+      updates.wa_owner_alerts = ownerAlertsEnabled;
+    }
+    if (typeof welcomeMessage === 'string') {
+      updates.wa_welcome_message = welcomeMessage.trim();
+      updates.welcome_message = welcomeMessage.trim();
+    }
     if (typeof replyWithVoiceNotes === 'boolean') updates.reply_with_voice_notes = replyWithVoiceNotes;
 
     const org = await repository.updateOrganizationScoped(req.organizationId, updates);
     db.update('organizations', req.organizationId, updates);
+    invalidateCache(req.organizationId);
 
     // Tenant settings isolated to authenticated organization — do not mutate process-global config.json
     const existingSettings = await repository.getAiSettings(req.organizationId) || db.findOne('ai_settings', (s) => s.organization_id === req.organizationId);
@@ -4112,11 +4296,13 @@ app.get('/api/public-config', (req, res) => {
   const activeNumber = sock?.user?.id?.split(':')[0]?.split('@')[0] ||
     orgSessions.get('6fd354d9-3437-412d-856e-28bc19d44268')?.state?.connectedNumber ||
     process.env.SUPPORT_WHATSAPP || '919115748457';
+  const isLocalMode = process.env.USE_LOCAL_DB === 'true';
 
   res.json({
     ok: true,
-    supabaseUrl: process.env.SUPABASE_URL || 'https://uriqhusalcdgdlgzgasp.supabase.co',
-    supabaseAnonKey: process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVyaXFodXNhbGNkZ2RsZ3pnYXNwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzMzYwNDQsImV4cCI6MjEwODkxMjA0NH0.UTB-Ykce-bcxTrhhKvk1kNjxCH5uWsmB3yAyGJeZXkE',
+    localMode: isLocalMode,
+    supabaseUrl: isLocalMode ? null : (process.env.SUPABASE_URL || 'https://yjfbghugyuowgdndryat.supabase.co'),
+    supabaseAnonKey: isLocalMode ? null : (process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlqZmJnaHVneXVvd2dkbmRyeWF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzc3MjIsImV4cCI6MjExMjgxMzcyMn0.DOWg1ElGR80pGK9aDwwO4_nTz1DwRi4S0lYqKHsJtxQ'),
     merchantUpiId: process.env.MERCHANT_UPI_ID || 'saraitaj6-2@okaxis',
     merchantName: process.env.MERCHANT_NAME || 'MartFlow AI Sales',
     supportWhatsapp: activeNumber,
@@ -4466,7 +4652,7 @@ app.post('/api/callbacks/request-demo', authenticate, requireConversationAccess,
 // ============================================================================
 // SUPABASE MULTI-TENANT WORKER & REALTIME COMMAND ENGINE
 // ============================================================================
-const supabaseAdmin = (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
+const supabaseAdmin = (process.env.USE_LOCAL_DB !== 'true' && process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
   ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false }
     })
@@ -4491,7 +4677,7 @@ export function stopSupabaseWorker() {
 }
 
 async function initSupabaseWorker() {
-  if (isRunningInTest || process.env.DISABLE_SUPABASE_WORKER === 'true') {
+  if (isRunningInTest || process.env.DISABLE_SUPABASE_WORKER === 'true' || process.env.USE_LOCAL_DB === 'true') {
     return;
   }
   if (!supabaseAdmin) {
@@ -4515,8 +4701,10 @@ async function initSupabaseWorker() {
   }
 
   await sendHeartbeat();
-  workerHeartbeatTimer = setInterval(sendHeartbeat, 20000);
+  workerHeartbeatTimer = setInterval(sendHeartbeat, 60000);
   if (typeof workerHeartbeatTimer.unref === 'function') workerHeartbeatTimer.unref();
+
+  const checkedRemoteSessionOrgs = new Set();
 
   // Reconcile Database Status with In-Memory Sockets & Disk Credentials
   async function syncConnectedStatus() {
@@ -4530,8 +4718,9 @@ async function initSupabaseWorker() {
         const credsFile = path.join(inst.authDir, 'creds.json');
         let hasCreds = fs.existsSync(credsFile);
 
-        // If credentials not found locally on disk, restore from Supabase Cloud Storage
-        if (!hasCreds) {
+        // Check Supabase Cloud Storage once per org at startup rather than every polling tick
+        if (!hasCreds && !checkedRemoteSessionOrgs.has(org.id)) {
+          checkedRemoteSessionOrgs.add(org.id);
           try {
             const restored = await restoreSessionFromSupabase(org.id);
             if (restored) {
@@ -4567,7 +4756,7 @@ async function initSupabaseWorker() {
     try {
       const { data: orgs, error } = await supabaseAdmin
         .from('organizations')
-        .select('*')
+        .select('id, name, wa_command, wa_command_payload, bot_whatsapp_number')
         .not('wa_command', 'is', null);
 
       if (error || !orgs || orgs.length === 0) return;
@@ -4700,7 +4889,7 @@ async function initSupabaseWorker() {
     }
   }
 
-  // Mutex-locked command & queue poll every 1.5 seconds
+  // Mutex-locked command & queue poll every 10 seconds (Realtime handles instant triggers)
   let isSyncing = false;
   let syncTickCounter = 0;
   async function runSyncTick() {
@@ -4710,7 +4899,7 @@ async function initSupabaseWorker() {
       await pollCommands();
       await pollOutboundQueue();
       syncTickCounter++;
-      if (syncTickCounter % 10 === 0) {
+      if (syncTickCounter % 12 === 0) {
         await syncConnectedStatus();
       }
     } catch (e) {
@@ -4720,7 +4909,7 @@ async function initSupabaseWorker() {
     }
   }
 
-  workerSyncTimer = setInterval(runSyncTick, 1500);
+  workerSyncTimer = setInterval(runSyncTick, 10000);
   if (typeof workerSyncTimer.unref === 'function') workerSyncTimer.unref();
 
   // Realtime subscription channel

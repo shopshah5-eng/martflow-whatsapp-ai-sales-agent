@@ -54,6 +54,11 @@ export function inferProductCategory(p = {}) {
   if (sku.startsWith('TR-') || /tour|travel|holiday|package|manali|kashmir|resort/i.test(name)) return 'Tours & Travel Packages';
   if (sku.startsWith('TX-') || /blanket|quilt|textile|bedsheet|mink/i.test(name)) return 'Blankets & Textiles';
   if (sku.startsWith('SL-') || /solar|rooftop|bifacial|panel|inverter/i.test(name)) return 'Solar Power Plants';
+  if (/ppf|paint\s*protection\s*film/i.test(name)) return 'PPF (Paint Protection Film)';
+  if (/ceramic|graphene/i.test(name)) return 'Ceramic & Graphene Coating';
+  if (/wrap|chrome\s*delete|sun\s*film|windshield|window\s*heat/i.test(name)) return 'Car Wraps & Sun Films';
+  if (/interior\s*detail|steam\s*sanit|ozone|leather\s*cond|paint\s*correction|polish|touch-up|headlight/i.test(name)) return 'Detailing, Polishing & Restoration';
+  if (/wash\s*plan|care\s*plan|top-up|edge\s*guard|scratch\s*pad|anti-rust|engine\s*bay|dashboard\s*camera|pet\s*hair/i.test(name)) return 'Maintenance Plans & Add-Ons';
   if (sku.startsWith('CR-') || /car|suv|sedan|vehicle|pre-owned/i.test(name)) return 'Automobiles & Pre-Owned Cars';
   if (sku.startsWith('WD-') || /marriage/i.test(name)) return 'Wedding Banquets & Catering';
   if (sku.startsWith('IN-')) return 'Interiors & Modular Kitchens';
@@ -164,6 +169,16 @@ export function getIndustryPlaybook(businessType = 'auto') {
         ],
         promptGuidelines: 'Be consultative, highlight expertise and case studies, and offer an exploratory consultation call.'
       };
+    case 'automotive_detailing':
+      return {
+        niche: 'Car Coating, PPF & Auto Detailing Studio',
+        qualifications: [
+          'Car make, model, year, and colour',
+          'Preferred service (PPF, Ceramic Coating, Graphene Coating, Wrap, Detailing)',
+          'Driving usage (highway vs city) and preferred booking date/time slot'
+        ],
+        promptGuidelines: 'Ask for car make, model, and colour first. Quote starting-from GST-inclusive prices strictly from the catalog, explain PPF vs Ceramic clearly when asked, and move toward slot booking.'
+      };
     case 'machinery':
       return {
         niche: 'Packaging & Industrial Machinery',
@@ -213,6 +228,8 @@ export function buildAdaptiveWelcomeMessage(org = {}, products = []) {
       return `Namaste! Welcome to ${orgName}${itemsText}. We specialize in precision custom manufacturing, fabrication, and bulk wholesale supplies. What is your required batch size or technical drawing specification?`;
     case 'services':
       return `Namaste! Welcome to ${orgName}${itemsText}. Thank you for connecting with us. How can our team assist you with your project requirements today?`;
+    case 'automotive_detailing':
+      return `Namaste! Welcome to ${orgName} — aapka trusted PPF & Ceramic Coating studio.\n\nMain aapko yeh bata sakta hoon:\n✔ PPF – paint scratch & chip protection\n✔ Ceramic / Graphene Coating – shine + easy wash\n✔ Interior-Exterior Detailing, Wraps, Sun films\n\nAapki car ka make, model bataiye — main sahi package aur price suggest kar deta hoon! Which car is it? ✔`;
     case 'machinery':
       return `Namaste! Welcome to ${orgName}${itemsText}. We manufacture high-performance packaging and industrial machinery. Which machine model or daily capacity are you looking for?`;
     default:

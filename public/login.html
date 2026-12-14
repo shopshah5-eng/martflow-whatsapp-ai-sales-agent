@@ -248,15 +248,20 @@
       window.location.assign('/app' + window.location.search + window.location.hash);
     }
     // Use the same runtime auth configuration as the backend/workspace.
-    const SUPABASE_URL = "https://uriqhusalcdgdlgzgasp.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVyaXFodXNhbGNkZ2RsZ3pnYXNwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzMzYwNDQsImV4cCI6MjEwODkxMjA0NH0.UTB-Ykce-bcxTrhhKvk1kNjxCH5uWsmB3yAyGJeZXkE";
+    const SUPABASE_URL = "https://yjfbghugyuowgdndryat.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlqZmJnaHVneXVvd2dkbmRyeWF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzc3MjIsImV4cCI6MjExMjgxMzcyMn0.DOWg1ElGR80pGK9aDwwO4_nTz1DwRi4S0lYqKHsJtxQ";
     let sb = null;
     const authClientReady = (async () => {
       if (!window.supabase || typeof window.supabase.createClient !== 'function') return;
       let url = SUPABASE_URL, key = SUPABASE_ANON_KEY;
+      let isLocalMode = false;
       try {
         const response = await fetch('/api/public-config');
         const config = await response.json();
+        if (response.ok && config.localMode) {
+          isLocalMode = true;
+          return;
+        }
         if (response.ok && config.supabaseUrl && config.supabaseAnonKey) {
           url = config.supabaseUrl;
           key = config.supabaseAnonKey;
@@ -264,6 +269,7 @@
       } catch (error) {
         console.warn('Authentication configuration unavailable:', error.message);
       }
+      if (isLocalMode) return;
       sb = window.supabase.createClient(url, key);
       // Supabase PKCE recovery callbacks may use ?code= instead of a hash.
       // Register immediately so the recovered session opens password settings.

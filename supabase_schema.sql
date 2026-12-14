@@ -229,7 +229,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS trg_org_billing_immutability ON public.organizations;
 CREATE TRIGGER trg_org_billing_immutability
@@ -269,7 +269,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS trg_profile_immutability ON public.profiles;
 CREATE TRIGGER trg_profile_immutability
@@ -382,7 +382,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql;
 
 -- Bind trigger to Supabase auth.users
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;

@@ -1859,10 +1859,10 @@
 
     // =========================================================================
     // ⚡ PRODUCTION SUPABASE, PAYMENT & SUPPORT CONFIGURATION
-    // Auto-connected to live Supabase project: uriqhusalcdgdlgzgasp
+    // Auto-connected to live Supabase project: yjfbghugyuowgdndryat
     // =========================================================================
-    const SUPABASE_URL = "https://uriqhusalcdgdlgzgasp.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVyaXFodXNhbGNkZ2RsZ3pnYXNwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzMzYwNDQsImV4cCI6MjEwODkxMjA0NH0.UTB-Ykce-bcxTrhhKvk1kNjxCH5uWsmB3yAyGJeZXkE";
+    const SUPABASE_URL = "https://yjfbghugyuowgdndryat.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlqZmJnaHVneXVvd2dkbmRyeWF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzc3MjIsImV4cCI6MjExMjgxMzcyMn0.DOWg1ElGR80pGK9aDwwO4_nTz1DwRi4S0lYqKHsJtxQ";
     window.SUPABASE_URL = SUPABASE_URL;
     window.SUPABASE_ANON_KEY = SUPABASE_ANON_KEY;
 
@@ -1903,13 +1903,13 @@
 
     // Central Supabase Client (declared with let so dynamic config update does not throw)
     let sb = null;
+    let isLocalOfflineMode = false;
 
     async function fetchPublicConfig() {
       try {
         const res = await apiFetch('/api/public-config');
         if (res && res.ok) {
-          if (res.supabaseUrl) window.SUPABASE_URL = res.supabaseUrl;
-          if (res.supabaseAnonKey) window.SUPABASE_ANON_KEY = res.supabaseAnonKey;
+          isLocalOfflineMode = Boolean(res.localMode);
           if (res.merchantUpiId) window.MERCHANT_UPI_ID_LIVE = res.merchantUpiId;
           if (res.merchantName) window.MERCHANT_NAME_LIVE = res.merchantName;
           if (res.supportWhatsapp) window.SUPPORT_WHATSAPP_LIVE = res.supportWhatsapp;
@@ -1917,11 +1917,15 @@
             window.DEMO_BOT_WHATSAPP_LIVE = res.demoBotWhatsapp;
             localStorage.setItem('mf_demo_bot_whatsapp', res.demoBotWhatsapp);
           }
-          if (res.supabaseUrl && res.supabaseAnonKey && window.supabase) {
-            try {
-              sb = window.supabase.createClient(res.supabaseUrl, res.supabaseAnonKey);
-            } catch (err) {
-              console.warn('Dynamic Supabase client initialization notice:', err);
+          if (!isLocalOfflineMode) {
+            if (res.supabaseUrl) window.SUPABASE_URL = res.supabaseUrl;
+            if (res.supabaseAnonKey) window.SUPABASE_ANON_KEY = res.supabaseAnonKey;
+            if (res.supabaseUrl && res.supabaseAnonKey && window.supabase) {
+              try {
+                sb = window.supabase.createClient(res.supabaseUrl, res.supabaseAnonKey);
+              } catch (err) {
+                console.warn('Dynamic Supabase client initialization notice:', err);
+              }
             }
           }
           refreshPaymentAndSupportLinks();
@@ -1930,7 +1934,7 @@
         refreshPaymentAndSupportLinks();
       } finally {
         // One client per page avoids competing callback/session processing.
-        if (!sb && window.supabase && typeof window.supabase.createClient === 'function') {
+        if (!isLocalOfflineMode && !sb && window.supabase && typeof window.supabase.createClient === 'function') {
           try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); } catch (error) { console.warn('Authentication initialization failed:', error.message); }
         }
       }
@@ -3143,8 +3147,14 @@
           products = pRes.data || [];
           calls = cRes.data || [];
         } else {
-          const data = await apiFetch('/api/leads');
-          leads = data.leads || [];
+          const [lRes, pRes, cRes] = await Promise.all([
+            apiFetch('/api/leads').catch(() => ({ leads: [] })),
+            apiFetch('/api/catalog/products').catch(() => ({ products: [] })),
+            apiFetch('/api/calls').catch(() => ({ calls: [] }))
+          ]);
+          leads = lRes.leads || [];
+          products = pRes.products || [];
+          calls = cRes.calls || [];
         }
 
         const totalLeads = leads.length;
@@ -3695,10 +3705,10 @@
 
         container.innerHTML = convs.map(c => {
           const lead = c.leads || c.lead || {};
-          const rawPhone = lead.buyer_phone || lead.phone || c.buyer_phone || '';
+          const rawPhone = lead.buyer_phone || lead.phone || c.buyer_phone || c.buyerPhone || '';
           const formattedPhone = formatDisplayPhone(rawPhone);
           const cleanPhone = String(rawPhone).replace(/\D/g, '');
-          const buyerName = lead.buyer_name || lead.name || (rawPhone ? 'Customer (' + formattedPhone + ')' : 'Customer');
+          const buyerName = lead.buyer_name || lead.name || c.buyerName || (rawPhone ? 'Customer (' + formattedPhone + ')' : 'Customer');
           const isSelected = c.id === activeConversationId;
 
           return `
@@ -3758,35 +3768,40 @@
         });
       }
 
+      let conv = null;
+      let lead = {};
+      let msgs = [];
       if (sb) {
         const [cRes, mRes] = await Promise.all([
           sb.from('conversations').select('*, leads(*)').eq('id', convId).single(),
           sb.from('messages').select('*').eq('conversation_id', convId).order('created_at', { ascending: true })
         ]);
-
-        const conv = cRes.data;
-        if (conv) {
-          const lead = conv.leads || {};
-          const rawPhone = lead.buyer_phone || lead.phone || conv.buyer_phone || '';
-          const formattedPhone = formatDisplayPhone(rawPhone);
-          const bName = document.getElementById('chatBuyerName');
-          const bPhone = document.getElementById('chatBuyerPhone');
-          if (bName) bName.textContent = lead.buyer_name || lead.name || (rawPhone ? 'Customer (' + formattedPhone + ')' : 'Customer');
-          if (bPhone) bPhone.textContent = formattedPhone || 'Active WhatsApp Thread';
-
-          const btnMode = document.getElementById('btnChatModeToggle');
-          if (btnMode) {
-            btnMode.textContent = (conv.mode === 'manual' || conv.mode === 'human') ? '⏸️ Manual (Human Mode)' : '🟢 Auto (AI Active)';
-            btnMode.className = (conv.mode === 'manual' || conv.mode === 'human')
-              ? 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300'
-              : 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
-          }
-        }
-        renderMessages(mRes.data || []);
+        conv = cRes.data;
+        lead = conv?.leads || {};
+        msgs = mRes.data || [];
       } else {
-        const data = await apiFetch(`/api/conversations/${convId}/messages`);
-        renderMessages(data.messages || []);
+        const data = await apiFetch(`/api/conversations/${encodeURIComponent(convId)}/messages`);
+        conv = data.conversation || null;
+        lead = data.lead || {};
+        msgs = data.messages || [];
       }
+      if (conv) {
+        const rawPhone = lead.buyer_phone || lead.phone || conv.buyer_phone || '';
+        const formattedPhone = formatDisplayPhone(rawPhone);
+        const bName = document.getElementById('chatBuyerName');
+        const bPhone = document.getElementById('chatBuyerPhone');
+        if (bName) bName.textContent = lead.buyer_name || lead.name || (rawPhone ? 'Customer (' + formattedPhone + ')' : 'Customer');
+        if (bPhone) bPhone.textContent = formattedPhone || 'Active WhatsApp Thread';
+
+        const btnMode = document.getElementById('btnChatModeToggle');
+        if (btnMode) {
+          btnMode.textContent = (conv.mode === 'manual' || conv.mode === 'human') ? '⏸️ Manual (Human Mode)' : '🟢 Auto (AI Active)';
+          btnMode.className = (conv.mode === 'manual' || conv.mode === 'human')
+            ? 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300'
+            : 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
+        }
+      }
+      renderMessages(msgs);
     }
 
     function renderMessages(msgs) {
@@ -3847,9 +3862,24 @@
       const input = document.getElementById('chatComposerInput');
       const text = input ? input.value.trim() : '';
       if (!text || !activeConversationId || !currentOrg || manualReplyPending) return;
-      if (!sb) return showToast('Messaging service is unavailable.', 'error');
       const conversationId = activeConversationId;
       manualReplyPending = true;
+      if (!sb) {
+        try {
+          await apiFetch(`/api/conversations/${encodeURIComponent(conversationId)}/reply`, {
+            method: 'POST',
+            body: JSON.stringify({ message: text })
+          });
+          if (input && input.value.trim() === text) input.value = '';
+          try { await selectConversation(conversationId); } catch (_) {}
+          showToast('Reply sent via WhatsApp!', 'success');
+        } catch (err) {
+          showToast(err.message || 'Could not send reply.', 'error');
+        } finally {
+          manualReplyPending = false;
+        }
+        return;
+      }
       let saved = false;
       try {
         // Keep the draft and never report delivery when any database operation fails.
@@ -4336,17 +4366,37 @@
 
     async function checkWaConnection(force = false) {
       if (!currentOrg) return;
+      let localWorkerOnline = false;
       if (sb) {
         try {
           const { data: org } = await sb.from('organizations').select('*').eq('id', currentOrg.id).single();
           if (org) currentOrg = { ...currentOrg, ...org };
+        } catch (e) {}
+      } else {
+        try {
+          const [waRes, meRes] = await Promise.all([
+            apiFetch('/api/wa/status').catch(() => null),
+            apiFetch('/api/auth/me').catch(() => null)
+          ]);
+          if (meRes?.ok && meRes.organization) {
+            currentOrg = { ...currentOrg, ...meRes.organization };
+          }
+          if (waRes?.ok && waRes.state) {
+            localWorkerOnline = true;
+            currentOrg.wa_status = waRes.state.status || currentOrg.wa_status;
+            currentOrg.wa_qr_data_url = waRes.state.qrDataUrl || null;
+            currentOrg.wa_pairing_code = waRes.state.pairingCode || null;
+            if (waRes.state.connectedNumber) {
+              currentOrg.wa_connected_number = waRes.state.connectedNumber;
+            }
+          }
         } catch (e) {}
       }
 
       subscribeToWaRealtime();
 
       const hb = currentOrg.wa_worker_heartbeat;
-      const workerAlive = hb && ((Date.now() - new Date(hb).getTime()) / 1000 < 45);
+      const workerAlive = localWorkerOnline || (hb && ((Date.now() - new Date(hb).getTime()) / 1000 < 150));
       const isAdmin = ['owner', 'admin', 'superadmin'].includes(currentUser?.role);
 
       // Bottom-left sidebar socket status
@@ -4530,6 +4580,18 @@
         currentOrg.wa_qr_data_url = null;
         showToast('WhatsApp session disconnected.', 'info');
         checkWaConnection();
+      } else {
+        try {
+          await apiFetch('/api/wa/disconnect', { method: 'POST' });
+          currentOrg.wa_status = 'disconnected';
+          currentOrg.wa_connected_number = null;
+          currentOrg.wa_qr_data_url = null;
+          currentOrg.wa_pairing_code = null;
+          showToast('WhatsApp session disconnected.', 'info');
+          checkWaConnection();
+        } catch (err) {
+          showToast(err.message || 'Failed to disconnect.', 'error');
+        }
       }
     }
 
@@ -4547,6 +4609,18 @@
         currentOrg.owner_alert_number = ownerPhone;
         showToast('Owner alert phone saved to organization!', 'success');
         checkWaConnection();
+      } else {
+        try {
+          const payload = { ownerAlertPhone: ownerPhone };
+          if (botPhone) payload.botWhatsappNumber = botPhone;
+          await apiFetch('/api/config', { method: 'POST', body: JSON.stringify(payload) });
+          if (botPhone) currentOrg.bot_whatsapp_number = botPhone;
+          currentOrg.owner_alert_number = ownerPhone;
+          showToast('Owner alert phone saved locally!', 'success');
+          checkWaConnection();
+        } catch (err) {
+          showToast(err.message || 'Failed to save numbers.', 'error');
+        }
       }
     }
 
@@ -4570,6 +4644,25 @@
         currentOrg.wa_owner_alerts = ownerAlerts;
         currentOrg.wa_welcome_message = welcomeMsg;
         showToast('Automation qualification rules updated!', 'success');
+      } else {
+        try {
+          await apiFetch('/api/config', {
+            method: 'POST',
+            body: JSON.stringify({
+              autoReplyEnabled: autoReply,
+              autoPdfEnabled: autoPdf,
+              ownerAlertsEnabled: ownerAlerts,
+              welcomeMessage: welcomeMsg
+            })
+          });
+          currentOrg.wa_auto_reply = autoReply;
+          currentOrg.wa_auto_pdf = autoPdf;
+          currentOrg.wa_owner_alerts = ownerAlerts;
+          currentOrg.wa_welcome_message = welcomeMsg;
+          showToast('Automation qualification rules updated!', 'success');
+        } catch (err) {
+          showToast(err.message || 'Failed to save automation rules.', 'error');
+        }
       }
     }
 
@@ -4613,80 +4706,82 @@
             wa_qr_data_url: null
           }).eq('id', currentOrg.id);
         } catch (e) {}
-        currentOrg.wa_status = 'initializing';
-        currentOrg.wa_qr_data_url = null;
-        showToast('Requesting fresh QR code from WhatsApp engine...', 'info');
-
-        let attempts = 0;
-        let qrShown = false;
-        waQrPollTimer = setInterval(async () => {
-          attempts++;
-          try {
-            // Check Supabase first
-            const { data: org } = await sb.from('organizations').select('wa_status, wa_qr_data_url, wa_connected_number, bot_whatsapp_number').eq('id', currentOrg.id).single();
-            let qrUrl = org?.wa_qr_data_url || null;
-            let status = org?.wa_status || null;
-
-            // Fallback to local REST status if Supabase hasn't caught up yet
-            if (!qrUrl && attempts % 2 === 0) {
-              try {
-                const apiRes = await apiFetch('/api/wa/status/' + currentOrg.id);
-                if (apiRes?.state?.qrDataUrl) {
-                  qrUrl = apiRes.state.qrDataUrl;
-                }
-                if (apiRes?.state?.status) {
-                  status = apiRes.state.status;
-                }
-              } catch (e) {}
-            }
-
-            if (org) {
-              currentOrg = { ...currentOrg, ...org };
-            }
-
-            if (status === 'connected' || org?.wa_status === 'connected') {
-              clearInterval(waQrPollTimer);
-              waQrPollTimer = null;
-              currentOrg.wa_status = 'connected';
-              checkWaConnection();
-              showToast('WhatsApp connected successfully!', 'success');
-              return;
-            }
-
-            if (qrUrl && (!qrShown || qrContainer?.querySelector('img')?.src !== qrUrl)) {
-              qrShown = true;
-              currentOrg.wa_status = 'qr_ready';
-              currentOrg.wa_qr_data_url = qrUrl;
-              if (qrContainer) {
-                qrContainer.innerHTML = '';
-                const qrImg = document.createElement('img');
-                qrImg.src = String(qrUrl).startsWith('data:image/') ? qrUrl : '';
-                qrImg.alt = 'WhatsApp QR Code';
-                qrImg.className = 'w-full h-full object-contain rounded-lg shadow-sm';
-                qrContainer.appendChild(qrImg);
-              }
-              if (badge) {
-                badge.className = 'text-[11px] font-bold text-indigo-600 animate-pulse';
-                badge.textContent = 'Ready to Scan';
-              }
-              if (qrMsg) {
-                qrMsg.textContent = 'Scan this QR code with WhatsApp > Linked Devices > Link a Device.';
-              }
-              showToast('Live QR code ready! Point WhatsApp camera to link.', 'success');
-            }
-
-            if (attempts >= 45 && !qrShown) {
-              clearInterval(waQrPollTimer);
-              waQrPollTimer = null;
-              if (qrContainer && !currentOrg.wa_qr_data_url) {
-                qrContainer.innerHTML = '<div class="p-4 text-center space-y-2"><div class="text-2xl text-amber-500">⚠️</div><div class="text-xs text-slate-700 font-bold">QR Generation Delayed</div><div class="text-[11px] text-slate-500">Ensure background worker (<code>node server.js</code>) is running.</div><button onclick="generateLiveQrCode()" class="mt-2 text-xs font-semibold px-3 py-1.5 bg-indigo-600 text-white rounded-lg shadow-sm">Retry Live QR</button></div>';
-              }
-            }
-          } catch (pollErr) {
-            console.warn('QR poll error:', pollErr);
-          }
-        }, 800);
       }
+      currentOrg.wa_status = 'initializing';
+      currentOrg.wa_qr_data_url = null;
+      showToast('Requesting fresh QR code from WhatsApp engine...', 'info');
+
+      let attempts = 0;
+      let qrShown = false;
+      waQrPollTimer = setInterval(async () => {
+        attempts++;
+        try {
+          let qrUrl = null;
+          let status = null;
+          let org = null;
+
+          if (sb) {
+            const res = await sb.from('organizations').select('wa_status, wa_qr_data_url, wa_connected_number, bot_whatsapp_number').eq('id', currentOrg.id).single();
+            org = res.data;
+            qrUrl = org?.wa_qr_data_url || null;
+            status = org?.wa_status || null;
+          }
+
+          if (!qrUrl) {
+            try {
+              const apiRes = await apiFetch('/api/wa/status/' + currentOrg.id);
+              if (apiRes?.state?.qrDataUrl) qrUrl = apiRes.state.qrDataUrl;
+              if (apiRes?.state?.status) status = apiRes.state.status;
+              if (apiRes?.state?.connectedNumber) currentOrg.wa_connected_number = apiRes.state.connectedNumber;
+            } catch (e) {}
+          }
+
+          if (org) {
+            currentOrg = { ...currentOrg, ...org };
+          }
+
+          if (status === 'connected' || org?.wa_status === 'connected') {
+            clearInterval(waQrPollTimer);
+            waQrPollTimer = null;
+            currentOrg.wa_status = 'connected';
+            checkWaConnection();
+            showToast('WhatsApp connected successfully!', 'success');
+            return;
+          }
+
+          if (qrUrl && (!qrShown || qrContainer?.querySelector('img')?.src !== qrUrl)) {
+            qrShown = true;
+            currentOrg.wa_status = 'qr_ready';
+            currentOrg.wa_qr_data_url = qrUrl;
+            if (qrContainer) {
+              qrContainer.innerHTML = '';
+              const qrImg = document.createElement('img');
+              qrImg.src = String(qrUrl).startsWith('data:image/') ? qrUrl : '';
+              qrImg.alt = 'WhatsApp QR Code';
+              qrImg.className = 'w-full h-full object-contain rounded-lg shadow-sm';
+              qrContainer.appendChild(qrImg);
+            }
+            if (badge) {
+              badge.className = 'text-[11px] font-bold text-indigo-600 animate-pulse';
+              badge.textContent = 'Ready to Scan';
+            }
+            if (qrMsg) {
+              qrMsg.textContent = 'Scan this QR code with WhatsApp > Linked Devices > Link a Device.';
+            }
+            showToast('Live QR code ready! Point WhatsApp camera to link.', 'success');
+          }
+
+          if (attempts >= 45 && !qrShown) {
+            clearInterval(waQrPollTimer);
+            waQrPollTimer = null;
+            if (qrContainer && !currentOrg.wa_qr_data_url) {
+              qrContainer.innerHTML = '<div class="p-4 text-center space-y-2"><div class="text-2xl text-amber-500">⚠️</div><div class="text-xs text-slate-700 font-bold">QR Generation Delayed</div><div class="text-[11px] text-slate-500">Ensure background worker (<code>node server.js</code>) is running.</div><button onclick="generateLiveQrCode()" class="mt-2 text-xs font-semibold px-3 py-1.5 bg-indigo-600 text-white rounded-lg shadow-sm">Retry Live QR</button></div>';
+            }
+          }
+        } catch (pollErr) {
+          console.warn('QR poll error:', pollErr);
+        }
+      }, 800);
     }
 
     async function getLivePairingCode() {
@@ -4722,6 +4817,22 @@
             }
           }
         }, 1500);
+      } else {
+        try {
+          showToast('Requesting 8-digit code from WhatsApp engine...', 'info');
+          const res = await apiFetch('/api/wa/pair-code', {
+            method: 'POST',
+            body: JSON.stringify({ phone: botPhone })
+          });
+          if (res?.pairingCode) {
+            currentOrg.wa_pairing_code = res.pairingCode;
+            currentOrg.wa_status = 'code_ready';
+            checkWaConnection();
+            showToast('Pairing code generated: ' + res.pairingCode, 'success');
+          }
+        } catch (err) {
+          showToast(err.message || 'Failed to get pairing code.', 'error');
+        }
       }
     }
 
@@ -4762,6 +4873,18 @@
         currentOrg.wa_pairing_code = null;
         showToast('WhatsApp session disconnected.', 'info');
         checkWaConnection();
+      } else {
+        try {
+          await apiFetch('/api/wa/disconnect', { method: 'POST' });
+          currentOrg.wa_status = 'disconnected';
+          currentOrg.wa_connected_number = null;
+          currentOrg.wa_qr_data_url = null;
+          currentOrg.wa_pairing_code = null;
+          showToast('WhatsApp session disconnected.', 'info');
+          checkWaConnection();
+        } catch (err) {
+          showToast(err.message || 'Failed to disconnect.', 'error');
+        }
       }
     }
 
@@ -4770,20 +4893,25 @@
     // =========================================================================
     async function loadSettingsData() {
       if (!currentOrg) return;
+      let org = null;
       if (sb) {
-        const { data: org } = await sb.from('organizations').select('*').eq('id', currentOrg.id).single();
-        if (org) {
-          currentOrg = org;
-          const nameInput = document.getElementById('settingCompanyName');
-          if (nameInput) nameInput.value = org.name || '';
-          const cityInput = document.getElementById('settingCityBase');
-          if (cityInput) cityInput.value = org.company_city || '';
-          const ownerInput = document.getElementById('settingOwnerPhone');
-          if (ownerInput) ownerInput.value = org.owner_alert_number || '';
-          const typeSelect = document.getElementById('settingBusinessType');
-          if (typeSelect && org.business_type) typeSelect.value = org.business_type;
-          applyBusinessNiche(org.business_type || 'auto');
-        }
+        const res = await sb.from('organizations').select('*').eq('id', currentOrg.id).single();
+        org = res.data;
+      } else {
+        const res = await apiFetch('/api/auth/me').catch(() => null);
+        org = res?.organization || currentOrg;
+      }
+      if (org) {
+        currentOrg = { ...currentOrg, ...org };
+        const nameInput = document.getElementById('settingCompanyName');
+        if (nameInput) nameInput.value = org.name || '';
+        const cityInput = document.getElementById('settingCityBase');
+        if (cityInput) cityInput.value = org.company_city || '';
+        const ownerInput = document.getElementById('settingOwnerPhone');
+        if (ownerInput) ownerInput.value = org.owner_alert_number || '';
+        const typeSelect = document.getElementById('settingBusinessType');
+        if (typeSelect && org.business_type) typeSelect.value = org.business_type;
+        applyBusinessNiche(org.business_type || 'auto');
       }
     }
 
@@ -4806,6 +4934,20 @@
         currentOrg.owner_alert_number = owner;
         updateAuthUI();
         showToast('Business profile saved to cloud!', 'success');
+      } else {
+        try {
+          await apiFetch('/api/config', {
+            method: 'POST',
+            body: JSON.stringify({ companyName: name || currentOrg.name, cityBase: city, ownerAlertPhone: owner })
+          });
+          currentOrg.name = name || currentOrg.name;
+          currentOrg.company_city = city;
+          currentOrg.owner_alert_number = owner;
+          updateAuthUI();
+          showToast('Business profile saved locally!', 'success');
+        } catch (err) {
+          showToast(err.message || 'Failed to save settings.', 'error');
+        }
       }
     }
 
@@ -4825,7 +4967,14 @@
       if (!currentOrg) return;
       const fields = ['anTotalLeads', 'anQualRate', 'anCallRate'];
       try {
-        if (!sb) throw new Error('Analytics data is unavailable.');
+        if (!sb) {
+          const data = await apiFetch('/api/analytics');
+          const m = data.metrics || {};
+          document.getElementById('anTotalLeads').textContent = m.totalLeads ?? 0;
+          document.getElementById('anQualRate').textContent = m.qualificationRate || 'N/A';
+          document.getElementById('anCallRate').textContent = m.callBookingRate || 'N/A';
+          return;
+        }
         const [leadResult, callResult] = await Promise.all([
           sb.from('leads').select('*').eq('org_id', currentOrg.id),
           sb.from('call_requests').select('*').eq('org_id', currentOrg.id)

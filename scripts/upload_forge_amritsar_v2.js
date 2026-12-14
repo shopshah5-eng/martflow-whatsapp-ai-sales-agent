@@ -66,7 +66,7 @@ async function main() {
     });
 
   const { data: publicUrlData } = sb.storage.from('catalogs').getPublicUrl(storagePath);
-  const pdfPublicUrl = publicUrlData?.publicUrl || `https://uriqhusalcdgdlgzgasp.supabase.co/storage/v1/object/public/catalogs/${storagePath}`;
+  const pdfPublicUrl = publicUrlData?.publicUrl || `${supabaseUrl}/storage/v1/object/public/catalogs/${storagePath}`;
   console.log('Public Brochure URL:', pdfPublicUrl);
 
   console.log('=== Step 3: Clear previous products for org ===');

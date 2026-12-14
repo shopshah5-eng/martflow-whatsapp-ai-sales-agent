@@ -68,8 +68,8 @@ test('OFFER EXPIRY: compares Valid till date to Asia/Kolkata date', async () => 
   assert.strictEqual(isOfferExpired('OFFER: Free delivery on 10+ sets. Valid till 01-11-2026'), true);
 
   // A future offer must remain active
-  assert.strictEqual(isOfferExpired('OFFER: Diwali gift hamper. Valid till 25 Dec 2026'), false);
-  assert.strictEqual(isOfferExpired('OFFER: 10% off. Valid till 30-11-2026'), false);
+  assert.strictEqual(isOfferExpired('OFFER: Diwali gift hamper. Valid till 25 Dec 2099'), false);
+  assert.strictEqual(isOfferExpired('OFFER: 10% off. Valid till 30-12-2099'), false);
 
   // Non-offer line must not be expired
   assert.strictEqual(isOfferExpired('Standard factory lead time: 3 business days.'), false);
