@@ -108,6 +108,18 @@ sentPdfs.add = function (key) {
   return this;
 };
 
+/**
+ * Sends a WhatsApp typing/recording presence update without failing the message flow if the socket is transiently disconnected.
+ */
+async function safeSendPresence(targetSock, presence, jid) {
+  if (!targetSock || typeof targetSock.sendPresenceUpdate !== 'function' || !jid) return;
+  try {
+    await targetSock.sendPresenceUpdate(presence, jid);
+  } catch {
+    // Presence indicators are cosmetic; never abort buyer reply processing on failure.
+  }
+}
+
 const orgSessions = new Map(); // orgId -> { sock, isConnecting, reconnectTimer, state, authDir }
 
 // Global crash handlers to prevent server crashes
@@ -2366,7 +2378,7 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
       return; // ZERO sales pitch and ZERO PDF/photo!
     }
 
-    await activeSock.sendPresenceUpdate('composing', rawRemote);
+    await safeSendPresence(activeSock, 'composing', rawRemote);
 
     // Call AI Sales Engine with rewritten concise prompt & generationConfig
     const aiReplyObj = await generateShortSalesReply({
@@ -2386,7 +2398,7 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
     // Send AI reply
     const sentMsg = await activeSock.sendMessage(rawRemote, { text: aiReplyObj.reply });
     if (sentMsg?.key?.id) botSentMsgIds.add(sentMsg.key.id);
-    await activeSock.sendPresenceUpdate('paused', rawRemote);
+    await safeSendPresence(activeSock, 'paused', rawRemote);
 
     addLog(`AI reply sent to +${senderPhone}: "${aiReplyObj.reply.slice(0, 40)}..."`);
 
@@ -3440,7 +3452,7 @@ async function processNewB2BLead({ name, phone, productQuery, city = '', message
       }
 
       const jid = await resolveWhatsAppJid(cleanPhone);
-      await sock.sendPresenceUpdate('composing', jid);
+      await safeSendPresence(sock, 'composing', jid);
       await new Promise((r) => setTimeout(r, 1500));
 
       // 1. Send personalized greeting
@@ -3459,7 +3471,7 @@ async function processNewB2BLead({ name, phone, productQuery, city = '', message
         lead.pdfSent = true;
       }
 
-      await sock.sendPresenceUpdate('paused', jid);
+      await safeSendPresence(sock, 'paused', jid);
       lead.status = 'Catalog Sent (Awaiting Reply)';
       lead.updatedAt = new Date().toISOString();
       lead.history.push({ role: 'ai', text: openerText + ` [+ Attached ${product.catalogFile}]`, ts: lead.updatedAt });
@@ -3573,7 +3585,7 @@ async function confirmCallSlotAndNotifyBoth({ lead, confirmedTime, confirmedBy }
         `Aapka machine catalog & running specs already shared hain. Dhanyawad!\n` +
         `— *${companyName}*`;
 
-      await sock.sendPresenceUpdate('composing', customerJid);
+      await safeSendPresence(sock, 'composing', customerJid);
       await new Promise((r) => setTimeout(r, 800));
       await sock.sendMessage(customerJid, { text: customerMsg });
 
@@ -3587,7 +3599,7 @@ async function confirmCallSlotAndNotifyBoth({ lead, confirmedTime, confirmedBy }
             `Namaste ${lead.name} ji. Hamare technical director ne confirm kiya hai ki wo ${confirmedTime} pe free hain. Hamari team aapko ${confirmedTime} pe call karegi. Thank you.`
           );
           if (voiceBuffer) {
-            await sock.sendPresenceUpdate('recording', customerJid);
+            await safeSendPresence(sock, 'recording', customerJid);
             await new Promise((r) => setTimeout(r, 1000));
             await sock.sendMessage(customerJid, {
               audio: voiceBuffer,
@@ -3631,7 +3643,7 @@ async function confirmCallSlotAndNotifyBoth({ lead, confirmedTime, confirmedBy }
         `━━━━━━━━━━━━━━━━━━━━━\n` +
         `Confirmed via: ${confirmedBy || 'WhatsApp'}`;
 
-      await sock.sendPresenceUpdate('composing', ownerJid);
+      await safeSendPresence(sock, 'composing', ownerJid);
       await new Promise((r) => setTimeout(r, 600));
       await sock.sendMessage(ownerJid, { text: ownerDossier });
       ownerNotified = true;
@@ -3864,10 +3876,10 @@ async function handleIncomingWhatsAppMessage(msg) {
     const welcomeText = `${politeGreeting} 🙏 Welcome to *${config.companyName || 'our sales team'}*.\n\nHow may we assist you today? Please share which product, machinery, or service you are interested in so we can send complete specs, pricing, and catalog!`;
 
     if (sock) {
-      await sock.sendPresenceUpdate('composing', rawRemote);
+      await safeSendPresence(sock, 'composing', rawRemote);
       await new Promise((r) => setTimeout(r, 800));
       await sock.sendMessage(rawRemote, { text: welcomeText });
-      await sock.sendPresenceUpdate('paused', rawRemote);
+      await safeSendPresence(sock, 'paused', rawRemote);
     }
 
     lead.updatedAt = new Date().toISOString();
@@ -3902,7 +3914,7 @@ async function handleIncomingWhatsAppMessage(msg) {
 
     // If they haven't received the PDF brochure yet, send it right away!
     if (!lead.pdfSent && sock) {
-      await sock.sendPresenceUpdate('composing', rawRemote);
+      await safeSendPresence(sock, 'composing', rawRemote);
       await new Promise((r) => setTimeout(r, 1500));
       const pdfPath = path.join(__dirname, 'catalogs', prod.catalogFile);
       if (fs.existsSync(pdfPath)) {
@@ -3965,7 +3977,7 @@ async function handleIncomingWhatsAppMessage(msg) {
     ts: new Date().toISOString()
   });
 
-  await sock.sendPresenceUpdate('composing', rawRemote);
+  await safeSendPresence(sock, 'composing', rawRemote);
   const aiResult = await generateSalesReply({
     lead,
     incomingText,
@@ -4029,7 +4041,7 @@ async function handleIncomingWhatsAppMessage(msg) {
   const shouldSendVoice = isAudio || asksForVoice;
   if (shouldSendVoice && sock) {
     try {
-      await sock.sendPresenceUpdate('recording', rawRemote);
+      await safeSendPresence(sock, 'recording', rawRemote);
       const voiceBuffer = await generateTtsAudio(aiResult.reply);
       if (voiceBuffer) {
         await new Promise((r) => setTimeout(r, 1200));
@@ -4045,10 +4057,10 @@ async function handleIncomingWhatsAppMessage(msg) {
     }
   }
 
-  await sock.sendPresenceUpdate('composing', rawRemote);
+  await safeSendPresence(sock, 'composing', rawRemote);
   await new Promise((r) => setTimeout(r, 1000));
   await sock.sendMessage(rawRemote, { text: aiResult.reply });
-  await sock.sendPresenceUpdate('paused', rawRemote);
+  await safeSendPresence(sock, 'paused', rawRemote);
 
   lead.updatedAt = new Date().toISOString();
   lead.history.push({ role: 'ai', text: aiResult.reply, ts: lead.updatedAt });
