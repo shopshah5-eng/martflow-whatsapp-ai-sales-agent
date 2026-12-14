@@ -12,6 +12,7 @@
 /forgot-password  /login.html       200
 /demo             /demo.html        200
 /privacy          /privacy.html     200
+/terms            /terms.html       200
 /admin/*          /catalog-admin.html 200
 /admin            /catalog-admin.html 200
 /superadmin/*     /catalog-admin.html 200

@@ -645,6 +645,9 @@
               <span class="text-xs font-bold text-slate-700">All Inquiries</span>
               <button onclick="fetchConversationsList()" class="text-[11px] text-[#087F5B] hover:underline">Refresh</button>
             </div>
+            <div class="px-2.5 py-2 border-b border-gray-100 bg-white">
+              <input id="inboxSearchInput" type="search" oninput="filterConversationsList()" placeholder="Search buyer name or phone..." class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#087F5B]">
+            </div>
             <div id="conversationThreadList" class="flex-1 overflow-y-auto custom-scroll p-2 space-y-1">
               <!-- Dynamically populated -->
             </div>
@@ -1009,6 +1012,7 @@
                 </div>
               </div>
               <div id="baileysStatusMessage" class="text-xs text-slate-600 font-medium">Ready to pair spare WhatsApp Business SIM.</div>
+              <div id="waQrCountdown" class="hidden text-[11px] font-mono font-semibold text-indigo-600"></div>
 
               <div class="flex flex-wrap justify-center gap-2">
                 <button onclick="generateLiveQrCode()" class="w-full sm:w-auto text-xs font-semibold px-4 py-2.5 sm:py-2 bg-[#087F5B] hover:bg-[#066548] text-white rounded-lg shadow-sm transition">
@@ -3683,6 +3687,49 @@
     // =========================================================================
     // 💬 CONVERSATIONS & MESSAGING
     // =========================================================================
+    let cachedConversationsList = [];
+
+    function filterConversationsList() {
+      const q = (document.getElementById('inboxSearchInput')?.value || '').trim().toLowerCase();
+      if (!q) return renderConversationsList(cachedConversationsList);
+      const filtered = cachedConversationsList.filter(c => {
+        const lead = c.leads || c.lead || {};
+        const name = String(lead.buyer_name || lead.name || c.buyerName || '').toLowerCase();
+        const phone = String(lead.buyer_phone || lead.phone || c.buyer_phone || c.buyerPhone || '').toLowerCase();
+        return name.includes(q) || phone.includes(q);
+      });
+      renderConversationsList(filtered, true);
+    }
+
+    function renderConversationsList(convs, isFiltered = false) {
+      const container = document.getElementById('conversationThreadList');
+      if (!container) return;
+      if (!convs || convs.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">${isFiltered ? 'No matching conversations found.' : 'No active conversations yet.'}</div>`;
+        return;
+      }
+      container.innerHTML = convs.map(c => {
+        const lead = c.leads || c.lead || {};
+        const rawPhone = lead.buyer_phone || lead.phone || c.buyer_phone || c.buyerPhone || '';
+        const formattedPhone = formatDisplayPhone(rawPhone);
+        const cleanPhone = String(rawPhone).replace(/\D/g, '');
+        const buyerName = lead.buyer_name || lead.name || c.buyerName || (rawPhone ? 'Customer (' + formattedPhone + ')' : 'Customer');
+        const isSelected = c.id === activeConversationId;
+
+        return `
+          <div onclick="selectConversation('${c.id}')" class="p-3.5 border-b border-gray-100 hover:bg-slate-50 cursor-pointer transition flex items-center justify-between ${isSelected ? 'bg-indigo-50/70 border-l-4 border-l-indigo-600' : ''}">
+            <div class="truncate mr-2">
+              <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(buyerName)}</div>
+              <div class="text-[11px] text-slate-500 font-mono">${escapeHtml(formattedPhone || ('+' + cleanPhone))}</div>
+            </div>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${(c.mode === 'manual' || c.mode === 'human') ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-700'}">
+              ${(c.mode === 'manual' || c.mode === 'human') ? 'Manual' : 'AI Active'}
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
     async function fetchConversationsList() {
       const container = document.getElementById('conversationThreadList');
       if (!container) return;
@@ -3710,33 +3757,10 @@
           } catch (e) {}
         }
 
-        if (convs.length === 0) {
-          container.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">No active conversations yet.</div>';
-          return;
-        }
+        cachedConversationsList = convs;
+        filterConversationsList();
 
-        container.innerHTML = convs.map(c => {
-          const lead = c.leads || c.lead || {};
-          const rawPhone = lead.buyer_phone || lead.phone || c.buyer_phone || c.buyerPhone || '';
-          const formattedPhone = formatDisplayPhone(rawPhone);
-          const cleanPhone = String(rawPhone).replace(/\D/g, '');
-          const buyerName = lead.buyer_name || lead.name || c.buyerName || (rawPhone ? 'Customer (' + formattedPhone + ')' : 'Customer');
-          const isSelected = c.id === activeConversationId;
-
-          return `
-            <div onclick="selectConversation('${c.id}')" class="p-3.5 border-b border-gray-100 hover:bg-slate-50 cursor-pointer transition flex items-center justify-between ${isSelected ? 'bg-indigo-50/70 border-l-4 border-l-indigo-600' : ''}">
-              <div class="truncate mr-2">
-                <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(buyerName)}</div>
-                <div class="text-[11px] text-slate-500 font-mono">${escapeHtml(formattedPhone || ('+' + cleanPhone))}</div>
-              </div>
-              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${(c.mode === 'manual' || c.mode === 'human') ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-700'}">
-                ${(c.mode === 'manual' || c.mode === 'human') ? 'Manual' : 'AI Active'}
-              </span>
-            </div>
-          `;
-        }).join('');
-
-        if (convs.length > 0 && !activeConversationId) {
+        if (convs.length > 0 && !activeConversationId && window.innerWidth >= 768) {
           selectConversation(convs[0].id);
         }
       } catch (err) {
@@ -4700,7 +4724,49 @@
     }
 
     let waQrPollTimer = null;
+    let waQrCountdownTimer = null;
+
+    function clearWaQrCountdown() {
+      if (waQrCountdownTimer) {
+        clearInterval(waQrCountdownTimer);
+        waQrCountdownTimer = null;
+      }
+      const cd = document.getElementById('waQrCountdown');
+      if (cd) {
+        cd.textContent = '';
+        cd.classList.add('hidden');
+      }
+    }
+
+    function startWaQrCountdown(seconds = 60) {
+      clearWaQrCountdown();
+      const cd = document.getElementById('waQrCountdown');
+      if (!cd) return;
+      let remaining = seconds;
+      const updateText = () => {
+        if (remaining <= 0) {
+          clearWaQrCountdown();
+          const badge = document.getElementById('waConnectionBadge');
+          const qrMsg = document.getElementById('baileysStatusMessage');
+          if (currentOrg?.wa_status !== 'connected') {
+            if (badge) {
+              badge.className = 'text-[11px] font-semibold text-amber-600';
+              badge.textContent = 'QR Expired';
+            }
+            if (qrMsg) qrMsg.textContent = 'QR timed out. Click Generate Live QR Code to pair.';
+          }
+          return;
+        }
+        cd.classList.remove('hidden');
+        cd.textContent = `QR expires in ${remaining}s`;
+        remaining -= 1;
+      };
+      updateText();
+      waQrCountdownTimer = setInterval(updateText, 1000);
+    }
+
     async function generateLiveQrCode() {
+      clearWaQrCountdown();
       if (!currentOrg) {
         const savedId = localStorage.getItem('mf_active_org_id') || '89b1dbfa-fdb2-439a-b596-f9b764b2d0a4';
         currentOrg = { id: savedId, name: 'My Enterprise' };
@@ -4780,6 +4846,7 @@
           if (status === 'connected' || org?.wa_status === 'connected') {
             clearInterval(waQrPollTimer);
             waQrPollTimer = null;
+            clearWaQrCountdown();
             currentOrg.wa_status = 'connected';
             checkWaConnection();
             showToast('WhatsApp connected successfully!', 'success');
@@ -4791,6 +4858,7 @@
             currentOrg.wa_status = 'qr_ready';
             currentOrg.wa_qr_data_url = qrUrl;
             currentOrg.updated_at = new Date().toISOString();
+            startWaQrCountdown(60);
             if (qrContainer) {
               qrContainer.innerHTML = '';
               const qrImg = document.createElement('img');

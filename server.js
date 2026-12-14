@@ -122,9 +122,13 @@ async function safeSendPresence(targetSock, presence, jid) {
 
 const orgSessions = new Map(); // orgId -> { sock, isConnecting, reconnectTimer, state, authDir }
 
-// Global crash handlers to prevent server crashes
+// Global crash handlers to log fatal errors cleanly
 process.on('uncaughtException', (err) => {
   console.error('[FATAL] Uncaught Exception:', err.message, err.stack);
+  if (!isRunningInTest) {
+    // Allow logs to flush, then exit so the process supervisor restarts in a clean state.
+    setTimeout(() => process.exit(1), 250).unref();
+  }
 });
 process.on('unhandledRejection', (reason, promise) => {
   console.error('[FATAL] Unhandled Rejection at:', promise, 'reason:', reason);
@@ -136,7 +140,22 @@ const __dirname = path.dirname(__filename);
 const app = express();
 
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.tailwindcss.com', 'https://checkout.razorpay.com'],
+      scriptSrcAttr: ["'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+      connectSrc: ["'self'", 'https://*.supabase.co', 'wss://*.supabase.co', 'https://martflow-whatsapp-ai-sales-agent.onrender.com', 'https://api.qrserver.com', 'https://checkout.razorpay.com'],
+      frameSrc: ["'self'", 'https://checkout.razorpay.com'],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"]
+    }
+  },
   crossOriginEmbedderPolicy: false
 }));
 
@@ -5025,6 +5044,10 @@ app.get(['/login', '/signup', '/forgot-password'], (req, res) => {
 
 app.get('/privacy', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'privacy.html'));
+});
+
+app.get('/terms', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'terms.html'));
 });
 
 app.get(['/admin', '/admin/*', '/superadmin', '/superadmin/*'], (req, res) => {
