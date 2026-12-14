@@ -4748,8 +4748,8 @@ async function initSupabaseWorker() {
           addLog(`[Supabase Worker] Organization ${org.name || org.id} has saved creds (local/cloud). Auto-resuming...`);
           await supabaseAdmin.from('organizations').update({ wa_status: 'initializing' }).eq('id', org.id);
           inst.init(false);
-        } else if (org.wa_status === 'connected' && !hasCreds) {
-          addLog(`[Supabase Worker] Organization ${org.name || org.id} marked 'connected' in DB but has no credentials. Resetting to disconnected.`);
+        } else if (['connected', 'qr_ready', 'initializing', 'code_ready'].includes(org.wa_status) && !hasCreds) {
+          addLog(`[Supabase Worker] Organization ${org.name || org.id} had stale state '${org.wa_status}' with no credentials. Resetting to disconnected.`);
           await supabaseAdmin.from('organizations').update({
             wa_status: 'disconnected',
             wa_connected_number: null,
@@ -4969,15 +4969,33 @@ app.get('/api/wa/status/:orgId', authenticate, requireConversationAccess, (req, 
 
 app.post('/api/wa/start-qr', authenticate, requireConversationAccess, requireRole(['owner', 'admin']), async (req, res) => {
   const orgId = req.organizationId;
+  if (supabaseAdmin) {
+    await supabaseAdmin.from('organizations').update({
+      wa_status: 'initializing',
+      wa_qr_data_url: null,
+      wa_pairing_code: null,
+      wa_command: null,
+      updated_at: new Date().toISOString()
+    }).eq('id', orgId);
+  }
   const inst = baileysManager.getInstance(orgId);
   await inst.init(true);
-  res.json({ ok: true, message: 'QR initialization started' });
+  res.json({ ok: true, message: 'QR initialization started', state: inst.getState() });
 });
 
 app.post('/api/wa/pair-code', authenticate, requireConversationAccess, requireRole(['owner', 'admin']), async (req, res) => {
   const orgId = req.organizationId;
   const { phone } = req.body;
   if (!phone) return res.status(400).json({ ok: false, error: 'Phone number required' });
+  const cleanPhone = String(phone).replace(/\D/g, '');
+  if (supabaseAdmin && cleanPhone.length >= 10) {
+    await supabaseAdmin.from('organizations').update({
+      bot_whatsapp_number: cleanPhone,
+      wa_status: 'initializing',
+      wa_qr_data_url: null,
+      wa_command: null
+    }).eq('id', orgId);
+  }
   const inst = baileysManager.getInstance(orgId);
   try {
     const code = await inst.requestPairing(phone);

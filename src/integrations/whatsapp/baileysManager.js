@@ -175,6 +175,10 @@ export class TenantBaileysInstance {
 
   async init(forceNew = false) {
     if (forceNew) {
+      if (this.reconnectTimer) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+      }
       if (this.sock) {
         try {
           this.sock.ev.removeAllListeners();
@@ -216,7 +220,7 @@ export class TenantBaileysInstance {
         version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        browser: ['Ubuntu', 'Chrome', '120.0.0'],
+        browser: Browsers.ubuntu('Chrome'),
         syncFullHistory: false,
         markOnlineOnConnect: false
       });
@@ -241,7 +245,12 @@ export class TenantBaileysInstance {
             if (admin && this.orgId) {
               await admin
                 .from('organizations')
-                .update({ wa_status: 'qr_ready', wa_qr_data_url: this.state.qrDataUrl, wa_command: null })
+                .update({
+                  wa_status: 'qr_ready',
+                  wa_qr_data_url: this.state.qrDataUrl,
+                  wa_command: null,
+                  updated_at: new Date().toISOString()
+                })
                 .eq('id', this.orgId);
             }
           } catch (err) {
@@ -306,6 +315,22 @@ export class TenantBaileysInstance {
                 .update({
                   wa_status: 'disconnected',
                   wa_connected_number: null,
+                  wa_qr_data_url: null,
+                  wa_pairing_code: null,
+                  wa_command: null
+                })
+                .eq('id', this.orgId);
+            }
+          } else if (statusCode === DisconnectReason.timedOut && !state?.creds?.me?.id) {
+            this.state.status = 'disconnected';
+            this.state.lastEvent = 'QR code expired before scanning. Click Generate Live QR Code to try again.';
+            this.addLog('QR pairing timed out before scan. Waiting for user to request a fresh QR.');
+            const admin = getSupabaseAdmin();
+            if (admin && this.orgId) {
+              await admin
+                .from('organizations')
+                .update({
+                  wa_status: 'disconnected',
                   wa_qr_data_url: null,
                   wa_pairing_code: null,
                   wa_command: null
@@ -718,6 +743,11 @@ export class TenantBaileysInstance {
   }
 
   async disconnect() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.isConnecting = false;
     this.isConnected = false;
     if (this.sock) {
       try {

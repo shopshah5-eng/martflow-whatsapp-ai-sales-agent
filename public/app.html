@@ -4510,7 +4510,7 @@
           qrContainer.innerHTML = '<div class="p-4 text-center space-y-2"><div class="text-4xl ' + (workerAlive ? 'text-emerald-600' : 'text-amber-500') + ' font-bold">' + (workerAlive ? '✓' : '⚡') + '</div><div class="font-bold ' + (workerAlive ? 'text-emerald-700' : 'text-amber-700') + ' text-sm">' + (workerAlive ? 'WhatsApp Live & Connected' : 'Engine Standby / Reconnecting') + '</div><div class="text-xs font-mono font-semibold text-slate-700">+' + num + '</div><div class="pt-2"><button onclick="disconnectLiveWa()" class="text-xs font-semibold px-3 py-1.5 border border-rose-200 text-rose-600 hover:bg-rose-50 rounded-lg transition">Disconnect / Change SIM</button></div></div>';
         }
         if (qrMsg) qrMsg.textContent = workerAlive ? 'Your WhatsApp Business SIM is paired and actively handling customer inquiries.' : 'Cloud engine is connecting. Socket will resume automatically.';
-      } else if (currentOrg.wa_qr_data_url) {
+      } else if (currentOrg.wa_qr_data_url && isFreshWaQr(currentOrg.updated_at)) {
         if (badge) {
           badge.className = 'text-[11px] font-bold text-indigo-600 animate-pulse';
           badge.textContent = 'Ready to Scan';
@@ -4524,6 +4524,16 @@
           qrContainer.appendChild(qrImg);
         }
         if (qrMsg) qrMsg.textContent = 'Scan this QR code with WhatsApp > Linked Devices > Link a Device.';
+      } else if (currentOrg.wa_qr_data_url) {
+        currentOrg.wa_qr_data_url = null;
+        if (badge) {
+          badge.className = 'text-[11px] font-semibold text-amber-600';
+          badge.textContent = 'QR Expired';
+        }
+        if (qrContainer) {
+          qrContainer.innerHTML = '<div class="p-4 text-center space-y-2"><div class="text-2xl">⏱️</div><div class="font-semibold text-slate-700">Previous QR expired</div><div class="text-[11px] text-slate-500">Click below to generate a fresh live QR code.</div></div>';
+        }
+        if (qrMsg) qrMsg.textContent = 'WhatsApp QR codes expire after ~60 seconds. Generate a fresh QR to link.';
       } else if (currentOrg.wa_status === 'code_ready' && currentOrg.wa_pairing_code) {
         if (badge) {
           badge.className = 'text-[11px] font-bold text-emerald-600';
@@ -4556,6 +4566,26 @@
 
     }
 
+    function isFreshWaQr(updatedAt) {
+      if (!updatedAt) return false;
+      const ageMs = Date.now() - new Date(updatedAt).getTime();
+      return Number.isFinite(ageMs) && ageMs >= -5000 && ageMs < 75000;
+    }
+
+    async function performWaDisconnect() {
+      if (waQrPollTimer) {
+        clearInterval(waQrPollTimer);
+        waQrPollTimer = null;
+      }
+      await apiFetch('/api/wa/disconnect', { method: 'POST' });
+      currentOrg.wa_status = 'disconnected';
+      currentOrg.wa_connected_number = null;
+      currentOrg.wa_qr_data_url = null;
+      currentOrg.wa_pairing_code = null;
+      showToast('WhatsApp session disconnected.', 'info');
+      checkWaConnection();
+    }
+
     async function disconnectLiveWa() {
       if (!currentOrg) return;
       const confirmed = await showAppConfirm({
@@ -4567,31 +4597,10 @@
         isDanger: true
       });
       if (!confirmed) return;
-      if (sb) {
-        await sb.from('organizations').update({
-          wa_command: 'disconnect',
-          wa_status: 'disconnected',
-          wa_connected_number: null,
-          wa_qr_data_url: null,
-          wa_pairing_code: null
-        }).eq('id', currentOrg.id);
-        currentOrg.wa_status = 'disconnected';
-        currentOrg.wa_connected_number = null;
-        currentOrg.wa_qr_data_url = null;
-        showToast('WhatsApp session disconnected.', 'info');
-        checkWaConnection();
-      } else {
-        try {
-          await apiFetch('/api/wa/disconnect', { method: 'POST' });
-          currentOrg.wa_status = 'disconnected';
-          currentOrg.wa_connected_number = null;
-          currentOrg.wa_qr_data_url = null;
-          currentOrg.wa_pairing_code = null;
-          showToast('WhatsApp session disconnected.', 'info');
-          checkWaConnection();
-        } catch (err) {
-          showToast(err.message || 'Failed to disconnect.', 'error');
-        }
+      try {
+        await performWaDisconnect();
+      } catch (err) {
+        showToast(err.message || 'Failed to disconnect.', 'error');
       }
     }
 
@@ -4677,6 +4686,8 @@
       const qrContainer = document.getElementById('baileysQrContainer');
       const qrMsg = document.getElementById('baileysStatusMessage');
       const badge = document.getElementById('waConnectionBadge');
+      const previousQrUrl = currentOrg.wa_qr_data_url || null;
+      const requestStartedAt = Date.now();
 
       if (qrContainer) {
         qrContainer.innerHTML = '<div class="p-4 text-center space-y-2"><div class="animate-spin text-2xl text-indigo-600">⚙️</div><div class="text-xs text-slate-700 font-semibold">Generating fresh session...</div><div class="text-[10px] text-slate-400">Request sent to WhatsApp engine.</div></div>';
@@ -4689,27 +4700,29 @@
         qrMsg.textContent = 'Contacting WhatsApp socket engine...';
       }
 
-      // Fast-path REST trigger to local/cloud backend if alive
-      try {
-        apiFetch('/api/wa/start-qr', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ orgId: currentOrg.id })
-        }).catch(() => {});
-      } catch (e) {}
-
-      if (sb) {
-        try {
-          await sb.from('organizations').update({
-            wa_command: 'start_qr',
-            wa_status: 'initializing',
-            wa_qr_data_url: null
-          }).eq('id', currentOrg.id);
-        } catch (e) {}
-      }
       currentOrg.wa_status = 'initializing';
       currentOrg.wa_qr_data_url = null;
       showToast('Requesting fresh QR code from WhatsApp engine...', 'info');
+
+      try {
+        await apiFetch('/api/wa/start-qr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orgId: currentOrg.id })
+        });
+      } catch (startErr) {
+        const errMsg = startErr?.message || 'Unable to start WhatsApp QR session.';
+        if (badge) {
+          badge.className = 'text-[11px] font-semibold text-rose-600';
+          badge.textContent = 'Connection Error';
+        }
+        if (qrMsg) qrMsg.textContent = errMsg;
+        if (qrContainer) {
+          qrContainer.innerHTML = `<div class="p-4 text-center space-y-2"><div class="text-2xl text-rose-500">⚠️</div><div class="text-xs text-slate-700 font-bold">Could not start QR</div><div class="text-[11px] text-slate-500">${escapeHtml(errMsg)}</div><button onclick="generateLiveQrCode()" class="mt-2 text-xs font-semibold px-3 py-1.5 bg-[#087F5B] text-white rounded-lg shadow-sm">Retry Live QR</button></div>`;
+        }
+        showToast(errMsg, 'error');
+        return;
+      }
 
       let attempts = 0;
       let qrShown = false;
@@ -4720,20 +4733,20 @@
           let status = null;
           let org = null;
 
-          if (sb) {
-            const res = await sb.from('organizations').select('wa_status, wa_qr_data_url, wa_connected_number, bot_whatsapp_number').eq('id', currentOrg.id).single();
-            org = res.data;
-            qrUrl = org?.wa_qr_data_url || null;
-            status = org?.wa_status || null;
-          }
+          try {
+            const apiRes = await apiFetch('/api/wa/status/' + currentOrg.id);
+            if (apiRes?.state?.qrDataUrl) qrUrl = apiRes.state.qrDataUrl;
+            if (apiRes?.state?.status) status = apiRes.state.status;
+            if (apiRes?.state?.connectedNumber) currentOrg.wa_connected_number = apiRes.state.connectedNumber;
+          } catch (e) {}
 
-          if (!qrUrl) {
-            try {
-              const apiRes = await apiFetch('/api/wa/status/' + currentOrg.id);
-              if (apiRes?.state?.qrDataUrl) qrUrl = apiRes.state.qrDataUrl;
-              if (apiRes?.state?.status) status = apiRes.state.status;
-              if (apiRes?.state?.connectedNumber) currentOrg.wa_connected_number = apiRes.state.connectedNumber;
-            } catch (e) {}
+          if (!qrUrl && sb) {
+            const res = await sb.from('organizations').select('wa_status, wa_qr_data_url, wa_connected_number, bot_whatsapp_number, updated_at').eq('id', currentOrg.id).single();
+            org = res.data;
+            const dbUpdatedMs = org?.updated_at ? new Date(org.updated_at).getTime() : 0;
+            const isFreshDbQr = org?.wa_qr_data_url && (org.wa_qr_data_url !== previousQrUrl || dbUpdatedMs >= requestStartedAt - 5000);
+            if (isFreshDbQr) qrUrl = org.wa_qr_data_url;
+            if (org?.wa_status && !status) status = org.wa_status;
           }
 
           if (org) {
@@ -4753,6 +4766,7 @@
             qrShown = true;
             currentOrg.wa_status = 'qr_ready';
             currentOrg.wa_qr_data_url = qrUrl;
+            currentOrg.updated_at = new Date().toISOString();
             if (qrContainer) {
               qrContainer.innerHTML = '';
               const qrImg = document.createElement('img');
@@ -4775,7 +4789,7 @@
             clearInterval(waQrPollTimer);
             waQrPollTimer = null;
             if (qrContainer && !currentOrg.wa_qr_data_url) {
-              qrContainer.innerHTML = '<div class="p-4 text-center space-y-2"><div class="text-2xl text-amber-500">⚠️</div><div class="text-xs text-slate-700 font-bold">QR Generation Delayed</div><div class="text-[11px] text-slate-500">Ensure background worker (<code>node server.js</code>) is running.</div><button onclick="generateLiveQrCode()" class="mt-2 text-xs font-semibold px-3 py-1.5 bg-indigo-600 text-white rounded-lg shadow-sm">Retry Live QR</button></div>';
+              qrContainer.innerHTML = '<div class="p-4 text-center space-y-2"><div class="text-2xl text-amber-500">⚠️</div><div class="text-xs text-slate-700 font-bold">QR Generation Delayed</div><div class="text-[11px] text-slate-500">Render server may be waking up (~50s). Try again now.</div><button onclick="generateLiveQrCode()" class="mt-2 text-xs font-semibold px-3 py-1.5 bg-indigo-600 text-white rounded-lg shadow-sm">Retry Live QR</button></div>';
             }
           }
         } catch (pollErr) {
@@ -4796,43 +4810,37 @@
       if (document.getElementById('waBotNumberInput')) {
         document.getElementById('waBotNumberInput').value = botPhone;
       }
-      if (sb) {
-        await sb.from('organizations').update({
-          bot_whatsapp_number: botPhone,
-          wa_command: 'start_pair_code',
-          wa_status: 'initializing'
-        }).eq('id', currentOrg.id);
+      try {
         showToast('Requesting 8-digit code from WhatsApp engine...', 'info');
-        checkWaConnection();
+        const res = await apiFetch('/api/wa/pair-code', {
+          method: 'POST',
+          body: JSON.stringify({ phone: botPhone })
+        });
+        if (res?.pairingCode) {
+          currentOrg.wa_pairing_code = res.pairingCode;
+          currentOrg.wa_status = 'code_ready';
+          checkWaConnection();
+          showToast('Pairing code generated: ' + res.pairingCode, 'success');
 
-        let attempts = 0;
-        const timer = setInterval(async () => {
-          attempts++;
-          const { data: org } = await sb.from('organizations').select('wa_status, wa_pairing_code, wa_connected_number').eq('id', currentOrg.id).single();
-          if (org) {
-            currentOrg = { ...currentOrg, ...org };
-            checkWaConnection();
-            if (org.wa_status === 'code_ready' || org.wa_status === 'connected' || attempts > 40) {
-              clearInterval(timer);
-            }
-          }
-        }, 1500);
-      } else {
-        try {
-          showToast('Requesting 8-digit code from WhatsApp engine...', 'info');
-          const res = await apiFetch('/api/wa/pair-code', {
-            method: 'POST',
-            body: JSON.stringify({ phone: botPhone })
-          });
-          if (res?.pairingCode) {
-            currentOrg.wa_pairing_code = res.pairingCode;
-            currentOrg.wa_status = 'code_ready';
-            checkWaConnection();
-            showToast('Pairing code generated: ' + res.pairingCode, 'success');
-          }
-        } catch (err) {
-          showToast(err.message || 'Failed to get pairing code.', 'error');
+          let attempts = 0;
+          const timer = setInterval(async () => {
+            attempts++;
+            try {
+              const apiRes = await apiFetch('/api/wa/status/' + currentOrg.id);
+              if (apiRes?.state?.status === 'connected') {
+                currentOrg.wa_status = 'connected';
+                currentOrg.wa_connected_number = apiRes.state.connectedNumber || botPhone;
+                clearInterval(timer);
+                checkWaConnection();
+                showToast('WhatsApp connected successfully!', 'success');
+              } else if (attempts > 60) {
+                clearInterval(timer);
+              }
+            } catch {}
+          }, 2000);
         }
+      } catch (err) {
+        showToast(err.message || 'Failed to get pairing code.', 'error');
       }
     }
 
@@ -4855,36 +4863,10 @@
         isDanger: true
       });
       if (!confirmed) return;
-      if (waQrPollTimer) {
-        clearInterval(waQrPollTimer);
-        waQrPollTimer = null;
-      }
-      if (sb) {
-        await sb.from('organizations').update({
-          wa_command: 'disconnect',
-          wa_status: 'disconnected',
-          wa_connected_number: null,
-          wa_qr_data_url: null,
-          wa_pairing_code: null
-        }).eq('id', currentOrg.id);
-        currentOrg.wa_status = 'disconnected';
-        currentOrg.wa_connected_number = null;
-        currentOrg.wa_qr_data_url = null;
-        currentOrg.wa_pairing_code = null;
-        showToast('WhatsApp session disconnected.', 'info');
-        checkWaConnection();
-      } else {
-        try {
-          await apiFetch('/api/wa/disconnect', { method: 'POST' });
-          currentOrg.wa_status = 'disconnected';
-          currentOrg.wa_connected_number = null;
-          currentOrg.wa_qr_data_url = null;
-          currentOrg.wa_pairing_code = null;
-          showToast('WhatsApp session disconnected.', 'info');
-          checkWaConnection();
-        } catch (err) {
-          showToast(err.message || 'Failed to disconnect.', 'error');
-        }
+      try {
+        await performWaDisconnect();
+      } catch (err) {
+        showToast(err.message || 'Failed to disconnect.', 'error');
       }
     }
 
