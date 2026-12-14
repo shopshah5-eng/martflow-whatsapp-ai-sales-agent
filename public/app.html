@@ -256,6 +256,7 @@
   <style>
     html, body {
       height: 100%;
+      height: 100dvh;
       margin: 0;
       padding: 0;
       overflow: hidden;
@@ -271,49 +272,49 @@
 
 
 </head>
-<body class="bg-white text-slate-900 antialiased h-screen flex flex-col overflow-hidden">
+<body class="bg-white text-slate-900 antialiased h-dvh min-h-0 flex flex-col overflow-hidden">
 
   <!-- TOP APPLICATION NAVIGATION BAR -->
-  <header class="h-16 bg-white border-b border-[#E5EAE7] px-4 sm:px-6 flex items-center justify-between shrink-0 z-30">
-    <div class="flex items-center space-x-3 sm:space-x-4">
-      <button id="btnMobileSidebar" onclick="toggleMobileSidebar()" class="lg:hidden p-2 text-slate-600 hover:text-slate-900 rounded-lg border border-[#E5EAE7] hover:bg-slate-50">
+  <header class="h-16 bg-white border-b border-[#E5EAE7] px-3 sm:px-6 flex items-center justify-between gap-2 shrink-0 z-30">
+    <div class="flex items-center space-x-2 sm:space-x-4 min-w-0">
+      <button id="btnMobileSidebar" onclick="toggleMobileSidebar()" aria-label="Open workspace navigation" class="lg:hidden p-2 text-slate-600 hover:text-slate-900 rounded-lg border border-[#E5EAE7] hover:bg-slate-50 shrink-0">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
 
-      <a href="/app" class="flex items-center space-x-2.5">
+      <a href="/app" class="flex items-center space-x-2 sm:space-x-2.5 shrink-0">
         <div class="w-8 h-8 rounded-lg overflow-hidden shadow-sm border border-slate-200 bg-white">
           <img src="/assets/leadsy-mark.png" alt="Leadsy AI Logo" class="w-full h-full object-cover">
         </div>
-        <span class="font-extrabold text-slate-900 tracking-tight text-base sm:text-lg">Leadsy<span class="text-[#087F5B]"> AI</span></span>
+        <span class="font-extrabold text-slate-900 tracking-tight text-sm sm:text-lg whitespace-nowrap">Leadsy<span class="text-[#087F5B]"> AI</span></span>
       </a>
 
       <!-- Org Badge & Active Plan Status -->
-      <div id="topOrgBadge" class="flex items-center space-x-2 pl-2 sm:pl-4 border-l border-gray-200">
-        <span id="topOrgName" class="text-xs sm:text-sm font-bold text-slate-800 truncate max-w-[130px] sm:max-w-[220px]">Enterprise Workspace</span>
-        <span id="topOrgPlan" class="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">Active</span>
+      <div id="topOrgBadge" class="hidden sm:flex items-center space-x-2 pl-2 sm:pl-4 border-l border-gray-200 min-w-0">
+        <span id="topOrgName" class="text-xs sm:text-sm font-bold text-slate-800 truncate max-w-[110px] sm:max-w-[220px]">Enterprise Workspace</span>
+        <span id="topOrgPlan" class="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0">Active</span>
       </div>
     </div>
 
     <!-- Actions & User Profile -->
-    <div class="flex items-center space-x-2 sm:space-x-3">
+    <div class="flex items-center space-x-1.5 sm:space-x-3 shrink-0">
       <!-- AI Mode Toggle -->
-      <button id="btnHeaderAiMode" onclick="toggleHeaderAiMode()" class="inline-flex items-center space-x-1.5 py-1.5 px-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition shadow-xs">
-        <span id="headerAiModeDot" class="w-2 h-2 rounded-full bg-[#10A37F] animate-pulse"></span>
-        <span id="headerAiModeText">AI Mode: Automatic</span>
+      <button id="btnHeaderAiMode" onclick="toggleHeaderAiMode()" class="inline-flex items-center space-x-1.5 py-1.5 px-2.5 sm:px-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-[11px] sm:text-xs font-semibold hover:bg-emerald-100 transition shadow-xs max-w-[140px] sm:max-w-none">
+        <span id="headerAiModeDot" class="w-2 h-2 rounded-full bg-[#10A37F] animate-pulse shrink-0"></span>
+        <span id="headerAiModeText" class="truncate">AI Mode: Automatic</span>
       </button>
 
       <!-- User Profile & Sign Out -->
       <!-- SUPER ADMIN QUICK ACCESS BUTTON (Header) -->
-      <a href="/admin" id="headerSuperAdminBtn" class="hidden inline-flex items-center space-x-1.5 py-1.5 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition shadow-sm">
+      <a href="/admin" id="headerSuperAdminBtn" class="hidden inline-flex items-center space-x-1 sm:space-x-1.5 py-1.5 px-2.5 sm:px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[11px] sm:text-xs font-bold transition shadow-sm shrink-0">
         <span>👑</span>
-        <span>Super Admin</span>
+        <span class="hidden sm:inline">Super Admin</span>
       </a>
-      <div id="userProfileBadge" class="flex items-center space-x-2.5">
+      <div id="userProfileBadge" class="flex items-center space-x-2 sm:space-x-2.5">
         <div class="hidden md:flex flex-col text-right">
           <span id="userNameTop" class="text-xs font-bold text-slate-800">Business Owner</span>
           <span id="userRoleTop" class="text-[10px] text-slate-400 capitalize">Owner</span>
         </div>
-        <button onclick="logout()" title="Sign out of workspace" class="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition border border-transparent hover:border-rose-200">
+        <button onclick="logout()" title="Sign out of workspace" aria-label="Sign out of workspace" class="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition border border-transparent hover:border-rose-200">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
         </button>
       </div>
@@ -321,18 +322,23 @@
   </header>
 
   <!-- FLOATING TOAST CONTAINER -->
-  <div id="toastContainer" class="fixed top-5 right-5 z-[100] flex flex-col space-y-2 pointer-events-none max-w-sm w-full"></div>
+  <div id="toastContainer" class="fixed top-5 left-3 right-3 sm:left-auto sm:right-5 z-[100] flex flex-col space-y-2 pointer-events-none sm:max-w-sm sm:w-full"></div>
 
   <!-- WORKSPACE CONTENT & SIDEBAR -->
-    <div id="appWorkspaceContainer" class="hidden flex-1 overflow-hidden relative">
+    <div id="appWorkspaceContainer" class="hidden flex-1 overflow-hidden relative min-h-0">
 
     <!-- MOBILE BACKDROP OVERLAY -->
     <div id="mobileBackdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden"></div>
 
     <!-- 10-ITEM PERSISTENT SIDEBAR / MOBILE DRAWER -->
-    <aside id="appSidebar" class="fixed inset-y-0 left-0 z-40 w-64 border-r border-gray-200 bg-white flex flex-col justify-between shrink-0 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200 ease-in-out">
+    <aside id="appSidebar" class="fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] border-r border-gray-200 bg-white flex flex-col justify-between shrink-0 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200 ease-in-out">
       <div class="p-4 space-y-1 overflow-y-auto custom-scroll">
-        <div class="text-[11px] uppercase tracking-wider font-bold text-slate-400 px-3 py-1">Workspace</div>
+        <div class="flex items-center justify-between px-3 py-1">
+          <div class="text-[11px] uppercase tracking-wider font-bold text-slate-400">Workspace</div>
+          <button type="button" onclick="toggleMobileSidebar()" aria-label="Close workspace navigation" class="lg:hidden p-1 text-slate-400 hover:text-slate-700 rounded">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
 
         <button onclick="navigateTo('/dashboard/overview')" id="nav-dashboard" class="nav-item active w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-50 transition">
           <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
@@ -344,7 +350,7 @@
             <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
             <span>Leads</span>
           </div>
-          <span id="badgeLeadCount" class="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">0</span><span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">0</span>
+          <span id="badgeLeadCount" class="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">0</span>
         </button>
 
         <button onclick="navigateTo('/dashboard/inbox')" id="nav-conversations" class="nav-item w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-50 transition">
@@ -415,27 +421,27 @@
     </aside>
 
     <!-- MAIN CONTENT VIEW AREA -->
-    <main class="flex-1 overflow-y-auto custom-scroll p-4 lg:p-8 bg-[#fafafa]">
+    <main class="flex-1 overflow-y-auto overflow-x-hidden custom-scroll p-3.5 sm:p-5 lg:p-8 bg-[#fafafa] min-w-0">
 
       <!-- TOP TRIAL STATUS BAR (48-HOUR LIVE TRIAL BANNER) -->
-      <div id="trialStatusBar" class="mb-5 bg-emerald-50/90 border border-emerald-200/80 rounded-xl p-3.5 text-emerald-950 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div class="flex items-center space-x-3 text-xs w-full sm:w-auto">
-          <span class="flex h-2.5 w-2.5 relative shrink-0">
+      <div id="trialStatusBar" class="mb-5 bg-emerald-50/90 border border-emerald-200/80 rounded-xl p-3.5 text-emerald-950 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div class="flex items-start sm:items-center space-x-3 text-xs w-full sm:w-auto">
+          <span class="flex h-2.5 w-2.5 relative shrink-0 mt-1 sm:mt-0">
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
           </span>
-          <div>
-            <div class="font-bold text-emerald-300 flex items-center gap-1.5 flex-wrap">
+          <div class="min-w-0">
+            <div class="font-bold text-emerald-950 flex items-center gap-1.5 flex-wrap">
               <span><span class="mr-1.5 inline-block">⚡</span>48-Hour Live VIP Pilot (₹999 — 100% Adjusted in Plan!)</span>
-              <span id="trialLeadsBadge" class="text-slate-300 font-normal text-[11px]">(Up to 25 Live Customer Inquiries • Full ₹999 Deducted on Upgrade)</span>
+              <span id="trialLeadsBadge" class="text-emerald-800 font-normal text-[11px]">(Up to 25 Live Customer Inquiries • Full ₹999 Deducted on Upgrade)</span>
             </div>
-            <div id="trialCountdownText" class="text-[11px] text-emerald-200/90 font-mono mt-0.5 font-medium">
+            <div id="trialCountdownText" class="text-[11px] text-emerald-700 font-mono mt-0.5 font-medium">
               47h 59m pilot remaining • Up to 25 live inquiries • 100% adjusted on upgrade
             </div>
           </div>
         </div>
         <div class="flex items-center space-x-2 w-full sm:w-auto justify-end shrink-0">
-          <button onclick="openActivationModal('Standard Growth Plan - 3-Month Launch Offer', '₹9,999 One-Time - 3 Months FREE!', '500 Monthly Leads • 3 Months Maintenance FREE (₹2,999/mo from Month 4) • Paid ₹999 Pilot? Apply code ADJUST999 to pay ₹9,000 balance!', 9999)" class="text-xs font-semibold px-3.5 py-1.5 bg-[#087F5B] hover:bg-[#066548] text-white rounded-lg transition shadow-sm whitespace-nowrap flex items-center space-x-1.5">
+          <button onclick="openActivationModal('Standard Growth Plan - 3-Month Launch Offer', '₹9,999 One-Time - 3 Months FREE!', '500 Monthly Leads • 3 Months Maintenance FREE (₹2,999/mo from Month 4) • Paid ₹999 Pilot? Apply code ADJUST999 to pay ₹9,000 balance!', 9999)" class="w-full sm:w-auto justify-center text-xs font-semibold px-3.5 py-2 sm:py-1.5 bg-[#087F5B] hover:bg-[#066548] text-white rounded-lg transition shadow-sm whitespace-nowrap flex items-center space-x-1.5">
             <span>⚡ Upgrade Plan</span>
           </button>
         </div>
@@ -471,7 +477,7 @@
         </div>
 
         <!-- 3-STEP GUIDED ONBOARDING CARD (FOUNDER / ADMIN ONLY) -->
-        <div id="dashOnboardingCard" class="hidden bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-5 lg:p-6 text-white shadow-sm border border-slate-800">
+        <div id="dashOnboardingCard" class="hidden bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-5 lg:p-6 text-white shadow-sm">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-300 border border-emerald-400/30">Zero Tech Needed</span>
@@ -513,12 +519,12 @@
           </div>
         </div>
 
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h1 id="dashOverviewTitle" class="text-xl lg:text-2xl font-bold text-slate-900 tracking-tight">Live AI Sales Overview</h1>
             <p id="dashOverviewSub" class="text-xs text-slate-500 mt-0.5">Real-time buyer qualification & instant WhatsApp dispatch.</p>
           </div>
-          <button onclick="loadDashboardData()" class="text-xs font-semibold px-3 py-1.5 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 text-slate-700 shadow-sm transition">
+          <button onclick="loadDashboardData()" class="self-start sm:self-auto text-xs font-semibold px-3 py-1.5 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 text-slate-700 shadow-sm transition">
             🔄 Refresh
           </button>
         </div>
@@ -584,18 +590,20 @@
         <div id="reviewRequestPanel" class="hidden bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-3">
           <div><h2 class="text-sm font-bold text-slate-900">Google review requests</h2>
           <p class="text-xs text-slate-500 mt-1">Save your review link and prepare requests for confirmed completed deals. Automatic sending is not available yet; no message will be sent.</p></div>
-          <div class="flex flex-wrap gap-2 items-center">
+          <div class="flex flex-col sm:flex-row flex-wrap gap-2 sm:items-center">
             <label class="text-xs font-semibold" for="reviewLink">Google review link</label>
-            <input id="reviewLink" type="url" maxlength="2048" placeholder="https://g.page/..." class="flex-1 min-w-[220px] text-xs px-3 py-2 border border-gray-300 rounded-lg">
-            <label class="text-xs"><input id="reviewEnabled" type="checkbox"> Enable preparation</label>
-            <button onclick="saveReviewSettings()" class="text-xs font-semibold px-3 py-2 rounded-lg bg-emerald-700 text-white">Save</button>
+            <input id="reviewLink" type="url" maxlength="2048" placeholder="https://g.page/..." class="w-full sm:flex-1 sm:min-w-[220px] text-xs px-3 py-2 border border-gray-300 rounded-lg">
+            <div class="flex items-center justify-between sm:justify-start gap-3">
+              <label class="text-xs inline-flex items-center gap-1.5"><input id="reviewEnabled" type="checkbox"> Enable preparation</label>
+              <button onclick="saveReviewSettings()" class="text-xs font-semibold px-3 py-2 rounded-lg bg-emerald-700 text-white">Save</button>
+            </div>
           </div>
           <p id="reviewRequestStatus" class="text-xs text-slate-500" role="status"></p>
         </div>
 
         <!-- SEARCH & FILTER BAR -->
-        <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm flex flex-wrap gap-3 items-center justify-between">
-          <div class="flex-1 min-w-[240px]">
+        <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:items-center justify-between">
+          <div class="w-full sm:flex-1 sm:min-w-[240px]">
             <input type="text" id="leadSearchInput" oninput="debounceLeadsSearch()" placeholder="Search buyer name, phone, city, or product..." class="w-full text-xs px-3.5 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#087F5B] focus:outline-none">
           </div>
           <div class="flex space-x-2">
@@ -630,9 +638,9 @@
           <p class="text-xs text-slate-500 mt-0.5">Real-time WhatsApp buyer dialogs with AI Auto-Pilot vs Human Takeover toggle.</p>
         </div>
 
-        <div class="bg-white border border-gray-200 rounded-xl h-[620px] flex flex-col md:flex-row overflow-hidden shadow-sm">
+        <div class="bg-white border border-gray-200 rounded-xl h-[calc(100dvh-13.5rem)] min-h-[460px] max-h-[680px] flex flex-col md:flex-row overflow-hidden shadow-sm">
           <!-- Buyer Threads List -->
-          <div id="convThreadPanel" id="conversationsListCol" class="w-full md:w-80 border-r border-gray-200 flex flex-col shrink-0">
+          <div id="convThreadPanel" class="w-full md:w-80 border-b md:border-b-0 md:border-r border-gray-200 flex flex-col flex-1 md:flex-none min-h-0 shrink-0">
             <div class="p-3 border-b border-gray-100 bg-slate-50 flex items-center justify-between">
               <span class="text-xs font-bold text-slate-700">All Inquiries</span>
               <button onclick="fetchConversationsList()" class="text-[11px] text-[#087F5B] hover:underline">Refresh</button>
@@ -643,21 +651,21 @@
           </div>
 
           <!-- Chat Timeline & Composer -->
-          <div id="convChatPanel" class="flex-1 flex flex-col justify-between bg-slate-50">
+          <div id="convChatPanel" class="hidden md:flex flex-1 flex-col justify-between bg-slate-50 min-h-0 min-w-0">
             <!-- Chat Header -->
-            <div class="h-14 border-b border-gray-200 bg-white px-4 lg:px-6 flex items-center justify-between shrink-0">
-              <div class="flex items-center space-x-2">
-                <button onclick="mobileBackToThreads()" class="md:hidden p-1 text-slate-500 hover:text-slate-800">
+            <div class="h-14 border-b border-gray-200 bg-white px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 shrink-0">
+              <div class="flex items-center space-x-2 min-w-0">
+                <button onclick="mobileBackToThreads()" aria-label="Back to conversation list" class="md:hidden p-1.5 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 shrink-0">
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
                 </button>
-                <div>
-                  <div id="chatBuyerName" class="text-xs lg:text-sm font-bold text-slate-900">Select a Conversation</div>
-                  <div id="chatBuyerPhone" class="text-[10px] text-slate-500">No active thread selected</div>
+                <div class="min-w-0">
+                  <div id="chatBuyerName" class="text-xs lg:text-sm font-bold text-slate-900 truncate">Select a Conversation</div>
+                  <div id="chatBuyerPhone" class="text-[10px] text-slate-500 truncate">No active thread selected</div>
                 </div>
               </div>
-              <div id="chatModeControls" class="hidden items-center space-x-2">
+              <div id="chatModeControls" class="hidden items-center space-x-2 shrink-0">
                 <span class="text-xs text-slate-500 hidden sm:inline">Mode:</span>
-                <button onclick="toggleChatMode()" id="btnChatModeToggle" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                <button onclick="toggleChatMode()" id="btnChatModeToggle" class="text-[11px] sm:text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
                   🤖 AI Active
                 </button>
               </div>
@@ -719,24 +727,24 @@
         </div>
 
         <!-- Managed AI Knowledge Base Card (For Clients) -->
-        <div id="cardManagedAiKnowledge" class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-slate-800 border border-slate-800 rounded-2xl p-6 text-white shadow-sm space-y-3">
+        <div id="cardManagedAiKnowledge" class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-6 text-white shadow-sm space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="space-y-1">
-              <div class="flex items-center space-x-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="text-base">🧠</span>
                 <h2 class="text-base font-bold">Managed AI Knowledge Base</h2>
                 <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Agency managed</span>
               </div>
               <p class="text-xs text-slate-300">View your products, prices and business information. Your authorized agency manages updates.</p>
             </div>
-            <a id="btnRequestUpdateWa" href="javascript:void(0)" onclick="openDemoBotChat('Namaste Leadsy Team! Please update our catalog specifications')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl text-xs shadow-sm transition whitespace-nowrap flex items-center space-x-1.5 shrink-0">
+            <a id="btnRequestUpdateWa" href="javascript:void(0)" onclick="openDemoBotChat('Namaste Leadsy Team! Please update our catalog specifications')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl text-xs shadow-sm transition whitespace-nowrap flex items-center justify-center space-x-1.5 shrink-0">
               <span>📲 Request Catalog / Price Update on WhatsApp →</span>
             </a>
           </div>
-          <div class="flex items-center space-x-4 pt-2 border-t border-slate-800 text-xs text-slate-400">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 border-t border-slate-800 text-xs text-slate-400">
             <div><span class="text-white font-bold" id="lblTrainedItemsCount">0</span> Products / Offerings</div>
-            <div>•</div>
-            <div id="lblManagedWebsiteDomain" class="text-indigo-300 font-mono">Account</div>
+            <div class="hidden sm:block">•</div>
+            <div id="lblManagedWebsiteDomain" class="text-indigo-300 font-mono break-all">Account</div>
           </div>
         </div>
 
@@ -772,9 +780,9 @@
             <span id="websiteSyncStatusBadge" class="text-[10px] px-2 py-0.5 rounded font-semibold bg-slate-100 text-slate-600">Not Synced</span>
           </div>
           <p class="text-[11px] text-slate-500">Train AI on your business website, about page, or paste custom sales guidelines & rules below.</p>
-          <div class="flex gap-2">
+          <div class="flex flex-col sm:flex-row gap-2">
             <input type="url" id="websiteUrlInput" placeholder="https://yourcompany.com" class="flex-1 px-3 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#087F5B] focus:outline-none" />
-            <button onclick="syncWebsiteKnowledge()" id="btnSyncWebsite" class="px-3.5 py-1.5 bg-[#087F5B] hover:bg-[#066548] text-white text-xs font-semibold rounded-lg transition whitespace-nowrap">
+            <button onclick="syncWebsiteKnowledge()" id="btnSyncWebsite" class="px-3.5 py-2 sm:py-1.5 bg-[#087F5B] hover:bg-[#066548] text-white text-xs font-semibold rounded-lg transition whitespace-nowrap">
               <span>Sync Website</span>
             </button>
           </div>
@@ -794,8 +802,8 @@
           </div>
         </div>
 
-        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm space-y-4">
-          <div class="flex items-center justify-between">
+        <div class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-sm lg:text-base font-bold text-slate-900">Extracted Products & Price Specifications</h2>
             <div class="flex items-center space-x-3">
               <button id="btnClearCatalog" onclick="clearAllCatalogProducts()" class="hidden text-xs text-rose-600 hover:text-rose-700 font-semibold px-2.5 py-1 rounded-lg border border-rose-200 hover:bg-rose-50 transition">🗑️ Clear All</button>
@@ -804,7 +812,7 @@
           </div>
           <p class="text-xs text-slate-500">Bulk import, website sync and clear-all are temporarily unavailable while safe review and privacy controls are completed. Authorized catalogue managers can edit individual items.</p>
           <div id="catalogProductsContainer" class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
+            <table class="w-full min-w-[640px] text-left border-collapse text-xs">
               <thead>
                 <tr class="border-b border-gray-200 text-slate-500 font-semibold bg-slate-50/75">
                   <th class="py-3 px-4">Photo</th>
@@ -965,27 +973,27 @@
         <!-- Row 2: Live Dual Device Pairing Card -->
         <div class="grid grid-cols-1 gap-6">
           <!-- Card 3: Dual Real Pairing Card -->
-          <div class="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-4">
-            <div class="flex items-center justify-between">
+          <div class="bg-white border border-gray-200 rounded-xl p-4 sm:p-6 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center space-x-3">
-                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-sm">🔗</div>
+                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0">🔗</div>
                 <div>
                   <h3 class="text-sm font-bold text-slate-900">Device Pairing & Session Status</h3>
                   <span id="waConnectionBadge" class="text-[11px] font-semibold text-slate-500">Checking session...</span>
                 </div>
               </div>
-              <button onclick="disconnectWaSession()" class="text-[11px] font-semibold text-rose-600 hover:text-rose-700 border border-rose-200 hover:border-rose-300 bg-rose-50 px-2.5 py-1 rounded-lg transition">
+              <button onclick="disconnectWaSession()" class="text-[11px] font-semibold text-rose-600 hover:text-rose-700 border border-rose-200 hover:border-rose-300 bg-rose-50 px-2.5 py-1.5 rounded-lg transition shrink-0">
                 Disconnect / Reset
               </button>
             </div>
 
             <!-- Pairing Mode Navigation Tabs -->
-            <div class="flex border-b border-gray-200 text-xs font-semibold">
-              <button id="waTabQrBtn" onclick="switchWaPairingTab('qr')" class="py-2 px-4 border-b-2 border-[#087F5B] text-[#087F5B] font-bold transition">
+            <div class="flex flex-wrap sm:flex-nowrap border-b border-gray-200 text-xs font-semibold">
+              <button id="waTabQrBtn" onclick="switchWaPairingTab('qr')" class="flex-1 sm:flex-none py-2.5 px-3 sm:px-4 border-b-2 border-[#087F5B] text-[#087F5B] font-bold transition whitespace-nowrap">
                 📷 Tab 1: Scan Live QR Code
               </button>
-              <button id="waTabCodeBtn" onclick="switchWaPairingTab('code')" class="py-2 px-4 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
-                🔢 Tab 2: 8-Digit Pairing Code (No Camera)
+              <button id="waTabCodeBtn" onclick="switchWaPairingTab('code')" class="flex-1 sm:flex-none py-2.5 px-3 sm:px-4 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition whitespace-nowrap">
+                🔢 Tab 2: 8-Digit Pairing Code
               </button>
             </div>
 
@@ -1002,11 +1010,11 @@
               </div>
               <div id="baileysStatusMessage" class="text-xs text-slate-600 font-medium">Ready to pair spare WhatsApp Business SIM.</div>
 
-              <div class="flex justify-center gap-2">
-                <button onclick="generateLiveQrCode()" class="text-xs font-semibold px-4 py-2 bg-[#087F5B] hover:bg-[#066548] text-white rounded-lg shadow-sm transition">
+              <div class="flex flex-wrap justify-center gap-2">
+                <button onclick="generateLiveQrCode()" class="w-full sm:w-auto text-xs font-semibold px-4 py-2.5 sm:py-2 bg-[#087F5B] hover:bg-[#066548] text-white rounded-lg shadow-sm transition">
                   Generate Live QR Code
                 </button>
-                <button onclick="checkWaConnection(true)" class="text-xs font-semibold px-3 py-2 border border-gray-300 bg-white hover:bg-gray-50 text-slate-700 rounded-lg transition">
+                <button onclick="checkWaConnection(true)" class="w-full sm:w-auto text-xs font-semibold px-3 py-2.5 sm:py-2 border border-gray-300 bg-white hover:bg-gray-50 text-slate-700 rounded-lg transition">
                   🔄 Refresh Status
                 </button>
               </div>
@@ -1038,11 +1046,11 @@
                 </div>
               </div>
 
-              <div class="flex justify-center gap-2">
-                <button onclick="getLivePairingCode()" class="text-xs font-semibold px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition">
+              <div class="flex flex-wrap justify-center gap-2">
+                <button onclick="getLivePairingCode()" class="w-full sm:w-auto text-xs font-semibold px-4 py-2.5 sm:py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition">
                   Get 8-Digit Pairing Code
                 </button>
-                <button onclick="checkWaConnection(true)" class="text-xs font-semibold px-3 py-2 border border-gray-300 bg-white hover:bg-gray-50 text-slate-700 rounded-lg transition">
+                <button onclick="checkWaConnection(true)" class="w-full sm:w-auto text-xs font-semibold px-3 py-2.5 sm:py-2 border border-gray-300 bg-white hover:bg-gray-50 text-slate-700 rounded-lg transition">
                   🔄 Refresh
                 </button>
               </div>
@@ -1064,12 +1072,12 @@
       <!-- VIEW 6: CALL SCHEDULER -->
       <!-- ============================================== -->
       <section id="view-calls" class="view-panel hidden space-y-6">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h1 class="text-xl lg:text-2xl font-bold text-slate-900 tracking-tight">Two-Way Call Scheduler</h1>
             <p class="text-xs text-slate-500 mt-0.5">Autonomous coordination between buyer inquiry and business specialist availability.</p>
           </div>
-          <button onclick="fetchCallRequests()" class="text-xs text-[#087F5B] font-semibold hover:underline">Refresh</button>
+          <button onclick="fetchCallRequests()" class="self-start sm:self-auto text-xs text-[#087F5B] font-semibold hover:underline">Refresh</button>
         </div>
 
         <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm space-y-4">
@@ -1084,12 +1092,12 @@
       <!-- VIEW 7: ANALYTICS -->
       <!-- ============================================== -->
       <section id="view-analytics" class="view-panel hidden space-y-6">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h1 class="text-xl lg:text-2xl font-bold text-slate-900 tracking-tight">Genuine Analytics</h1>
             <p class="text-xs text-slate-500 mt-0.5">Zero synthetic or fabricated data. All calculations reflect actual DB records.</p>
           </div>
-          <button onclick="loadAnalyticsData()" class="text-xs font-semibold px-3 py-1.5 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 text-slate-700 shadow-sm">
+          <button onclick="loadAnalyticsData()" class="self-start sm:self-auto text-xs font-semibold px-3 py-1.5 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 text-slate-700 shadow-sm">
             Refresh
           </button>
         </div>
@@ -1249,14 +1257,14 @@
         </div>
 
         <!-- CARD 1: VIP PILOT STATUS & LIVE LEADS USAGE BAR -->
-        <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-6 text-white shadow-sm border border-slate-800 space-y-4">
+        <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-6 text-white shadow-sm space-y-4">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="space-y-1">
               <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-300 border border-emerald-400/30">Live Workspace Quota</span>
-              <h3 class="text-lg font-bold">48-Hour Live VIP Pilot: 25 Inquiries Included (₹999 — 100% Deducted on Upgrade)</h3>
+              <h3 class="text-base sm:text-lg font-bold">48-Hour Live VIP Pilot: 25 Inquiries Included (₹999 — 100% Deducted on Upgrade)</h3>
               <p class="text-xs text-slate-300">Your workspace is active. AI qualifies buyers, attaches PDF brochures, and schedules owner calls.</p>
             </div>
-            <div class="text-right">
+            <div class="text-left md:text-right shrink-0">
               <div class="text-xs text-slate-300">Pilot Time Remaining:</div>
               <div id="memCountdownDisplay" class="text-base font-mono font-bold text-emerald-300 mt-0.5">47h 59m remaining</div>
             </div>
@@ -1375,14 +1383,14 @@
         </div>
 
         <!-- PARTNER COUPON CODE UNLOCK -->
-        <div class="p-5 bg-emerald-50/60 border border-[#E5EAE7] rounded-2xl space-y-3">
+        <div class="p-4 sm:p-5 bg-emerald-50/60 border border-[#E5EAE7] rounded-2xl space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h4 class="text-xs font-bold text-[#111827]">Have a Partner Coupon Code or Tailored Proposal?</h4>
               <p class="text-[11px] text-[#111827]">Enter your partner coupon code or activation reference to unlock your discounted rate.</p>
             </div>
-            <div class="flex items-center space-x-2">
-              <input type="text" id="offerCodeInput" placeholder="Enter partner code" class="px-3 py-1.5 text-xs border border-[#E5EAE7] rounded-lg uppercase font-mono font-bold focus:ring-2 focus:ring-[#087F5B] focus:outline-none">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input type="text" id="offerCodeInput" placeholder="Enter partner code" class="w-full sm:w-auto px-3 py-1.5 text-xs border border-[#E5EAE7] rounded-lg uppercase font-mono font-bold focus:ring-2 focus:ring-[#087F5B] focus:outline-none">
               <button onclick="submitActivationCode()" class="px-3 py-1.5 bg-[#087F5B] hover:bg-[#066548] text-white rounded-lg text-xs font-semibold shadow-sm transition">
                 Apply
               </button>
@@ -1390,7 +1398,7 @@
           </div>
 
           <!-- Tailored Invoice Banner (If custom_quote_inr is active) -->
-          <div id="customQuoteBanner" class="hidden p-3 bg-white border border-emerald-300 rounded-lg flex items-center justify-between">
+          <div id="customQuoteBanner" class="hidden p-3 bg-white border border-emerald-300 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <span class="text-[10px] font-bold text-emerald-700 uppercase bg-emerald-50 px-2 py-0.5 rounded">Tailored Proposal Unlocked</span>
               <div class="text-sm font-bold text-slate-900 mt-0.5">Special Commercial Activation: <span id="customQuoteAmountText" class="text-[#087F5B] font-extrabold">₹999</span></div>
@@ -1446,7 +1454,7 @@
             <p class="text-xs text-slate-500">Configure direct bank UPI settlement (0% MDR) and official Razorpay checkout SDK credentials.</p>
 
             <div class="space-y-3 text-xs">
-              <div class="grid grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">Merchant UPI ID</label>
                   <input type="text" id="engMerchantUpiId" placeholder="YOUR_REAL_UPI_ID" class="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono">
@@ -1482,7 +1490,7 @@
 
   <!-- SIMULATION MODAL (TEST INBOUND LEAD) -->
   <div id="simulationModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+    <div class="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl relative max-h-[90dvh] overflow-y-auto custom-scroll">
       <button onclick="closeSimulationModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
@@ -1525,7 +1533,7 @@
 
   <!-- QUICK-ADD SKU MODAL -->
   <div id="quickAddModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+    <div class="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl relative max-h-[90dvh] overflow-y-auto custom-scroll">
       <button onclick="closeQuickAddModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
@@ -1534,7 +1542,7 @@
         <h2 class="text-lg font-bold text-slate-900">+ Quick Add Product / Service</h2>
         <p class="text-xs text-slate-500">Add a product or service directly to your verified catalog knowledge base in 10 seconds.</p>
         <div class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block font-semibold text-slate-700 mb-1">SKU / Code (Optional)</label>
               <input type="text" id="qaSku" placeholder="e.g. SKU-RB500" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs">
@@ -1570,7 +1578,7 @@
 
   <!-- EDIT PRODUCT SKU MODAL -->
   <div id="editProductModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+    <div class="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl relative max-h-[90dvh] overflow-y-auto custom-scroll">
       <button onclick="closeEditProductModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
@@ -1580,7 +1588,7 @@
         <p class="text-xs text-slate-500">Update pricing, specifications, photos, or brochure PDF for this SKU.</p>
         <input type="hidden" id="editProductId">
         <div class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block font-semibold text-slate-700 mb-1">SKU / Code</label>
               <input type="text" id="editSku" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs font-mono">
@@ -1598,7 +1606,7 @@
             <label id="lblEditModel" class="block font-semibold text-slate-700 mb-1">Model / Specs / Capacity Details</label>
             <textarea id="editModel" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs"></textarea>
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Update Photo (Optional)</label>
               <input type="file" id="editImageFile" accept="image/*" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-[10px] bg-slate-50 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:bg-emerald-50 file:text-[#087F5B] hover:file:bg-indigo-100">
@@ -1619,7 +1627,7 @@
   <!-- HIGH-TRUST PAYMENT & PLAN ACTIVATION MODAL -->
   <!-- HIGH-TRUST DUAL PAYMENT & PLAN ACTIVATION MODAL -->
   <div id="activationModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white border border-gray-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl relative space-y-4 max-h-[90vh] overflow-y-auto custom-scroll">
+    <div class="bg-white border border-gray-200 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl relative space-y-4 max-h-[90dvh] overflow-y-auto custom-scroll">
       <button onclick="closeActivationModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
@@ -1689,7 +1697,7 @@
             <span>Razorpay Secure Business Checkout</span>
           </div>
           <p class="text-slate-600">Supports all major payment options with instant GST tax invoice:</p>
-          <div class="grid grid-cols-2 gap-2 text-[11px] font-semibold text-slate-700">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-semibold text-slate-700">
             <div class="p-2 bg-white border border-gray-200 rounded">💳 Credit & Debit Cards</div>
             <div class="p-2 bg-white border border-gray-200 rounded">🏦 50+ NetBanking Banks</div>
             <div class="p-2 bg-white border border-gray-200 rounded">📱 UPI & Autopay</div>
@@ -3262,21 +3270,23 @@
 
       if (container) {
         container.innerHTML = `
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="border-b border-gray-200 text-slate-500 font-semibold bg-slate-50/75">
-                <th class="py-2.5 px-4">Buyer Name</th>
-                <th class="py-2.5 px-4">Phone</th>
-                <th class="py-2.5 px-4">City</th>
-                <th class="py-2.5 px-4">Product / Inquiry</th>
-                <th class="py-2.5 px-4">Brochure</th>
-                <th class="py-2.5 px-4 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody id="dashboardLeadsBody" class="divide-y divide-gray-100">
-              ${rowsHtml}
-            </tbody>
-          </table>
+          <div class="w-full overflow-x-auto">
+            <table class="w-full min-w-[640px] text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-gray-200 text-slate-500 font-semibold bg-slate-50/75">
+                  <th class="py-2.5 px-4">Buyer Name</th>
+                  <th class="py-2.5 px-4">Phone</th>
+                  <th class="py-2.5 px-4">City</th>
+                  <th class="py-2.5 px-4">Product / Inquiry</th>
+                  <th class="py-2.5 px-4">Brochure</th>
+                  <th class="py-2.5 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="dashboardLeadsBody" class="divide-y divide-gray-100">
+                ${rowsHtml}
+              </tbody>
+            </table>
+          </div>
         `;
       } else if (tbody) {
         tbody.innerHTML = rowsHtml;
@@ -3552,22 +3562,24 @@
 
         if (container) {
           container.innerHTML = `
-            <table class="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr class="border-b border-gray-200 text-slate-500 font-semibold bg-slate-50/75">
-                  <th class="py-3 px-4">Buyer Name</th>
-                  <th class="py-3 px-4">Phone</th>
-                  <th class="py-3 px-4">City</th>
-                  <th class="py-3 px-4">Product Inquired</th>
-                  <th class="py-3 px-4">Message / Specs</th>
-                  <th class="py-3 px-4">Brochure Sent</th>
-                  <th class="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="leadsTableBody" class="divide-y divide-gray-100">
-                ${rowsHtml}
-              </tbody>
-            </table>
+            <div class="w-full overflow-x-auto">
+              <table class="w-full min-w-[720px] text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-gray-200 text-slate-500 font-semibold bg-slate-50/75">
+                    <th class="py-3 px-4">Buyer Name</th>
+                    <th class="py-3 px-4">Phone</th>
+                    <th class="py-3 px-4">City</th>
+                    <th class="py-3 px-4">Product Inquired</th>
+                    <th class="py-3 px-4">Message / Specs</th>
+                    <th class="py-3 px-4">Brochure Sent</th>
+                    <th class="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="leadsTableBody" class="divide-y divide-gray-100">
+                  ${rowsHtml}
+                </tbody>
+              </table>
+            </div>
           `;
         } else if (tbody) {
           tbody.innerHTML = rowsHtml;
@@ -3732,27 +3744,37 @@
       }
     }
 
+    function mobileBackToThreads() {
+      const threadList = document.getElementById('convThreadPanel');
+      const chatDetail = document.getElementById('convChatPanel');
+      if (threadList) {
+        threadList.classList.remove('hidden');
+        threadList.classList.add('flex');
+      }
+      if (chatDetail) {
+        chatDetail.classList.add('hidden');
+        chatDetail.classList.remove('flex');
+      }
+    }
+
     async function mobileBackToInbox() {
       const view = document.getElementById('view-conversations');
       if (view) view.classList.remove('mobile-thread-active');
-      const listCol = document.getElementById('conversationsListCol');
-      const detailCol = document.getElementById('conversationDetailCol');
-      if (listCol) {
-        listCol.classList.remove('hidden');
-        listCol.classList.add('flex');
-      }
-      if (detailCol) {
-        detailCol.classList.add('hidden');
-        detailCol.classList.remove('flex');
-      }
+      mobileBackToThreads();
     }
 
     async function selectConversation(convId, silent = false) {
       if (window.innerWidth < 768) {
         const threadList = document.getElementById('convThreadPanel');
         const chatDetail = document.getElementById('convChatPanel');
-        if (threadList) threadList.classList.add('hidden');
-        if (chatDetail) chatDetail.classList.remove('hidden');
+        if (threadList) {
+          threadList.classList.add('hidden');
+          threadList.classList.remove('flex');
+        }
+        if (chatDetail) {
+          chatDetail.classList.remove('hidden');
+          chatDetail.classList.add('flex');
+        }
       }
       activeConversationId = convId;
       const chatBox = document.getElementById('chatMessagesStream');
@@ -3817,7 +3839,7 @@
         const isBuyer = m.sender === 'buyer' || m.sender_type === 'buyer';
         return `
           <div class="flex ${isBuyer ? 'justify-start' : 'justify-end'} mb-3">
-            <div class="max-w-[75%] p-3 rounded-2xl text-xs ${isBuyer ? 'bg-white border border-gray-200 text-slate-800' : 'bg-slate-900 text-white shadow-sm'}">
+            <div class="max-w-[88%] sm:max-w-[75%] p-3 rounded-2xl text-xs break-words ${isBuyer ? 'bg-white border border-gray-200 text-slate-800' : 'bg-slate-900 text-white shadow-sm'}">
               <div class="text-[10px] font-bold mb-1 opacity-70">${isBuyer ? 'Buyer' : (m.sender === 'ai' ? 'Leadsy AI' : 'Sales Representative')}</div>
               <div class="leading-relaxed whitespace-pre-wrap">${(m.text || m.content || '').startsWith('[Product Photo Sent:') ? '<span class="inline-flex items-center gap-1.5 px-2 py-1 bg-indigo-50 text-indigo-700 rounded-md font-semibold text-[11px]">📸 Product Photo Attached & Sent</span>' : (m.text || m.content || '').startsWith('[Brochure Sent:') ? '<span class="inline-flex items-center gap-1.5 px-2 py-1 bg-emerald-50 text-emerald-700 rounded-md font-semibold text-[11px]">📄 Official PDF Brochure Delivered</span>' : escapeHtml(m.text || m.content || '')}</div>
               <div class="text-[9px] text-right mt-1 opacity-60 font-mono">${new Date(m.created_at || m.ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
@@ -4197,19 +4219,20 @@
         }
 
         container.innerHTML = `
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="border-b border-gray-200 text-slate-500 font-semibold">
-                <th class="py-3 px-4">Buyer</th>
-                <th class="py-3 px-4">Phone</th>
-                <th class="py-3 px-4">Product Interest</th>
-                <th class="py-3 px-4">Requested Slot</th>
-                <th class="py-3 px-4">Status</th>
-                <th class="py-3 px-4 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${calls.map(c => `
+          <div class="w-full overflow-x-auto">
+            <table class="w-full min-w-[640px] text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-gray-200 text-slate-500 font-semibold">
+                  <th class="py-3 px-4">Buyer</th>
+                  <th class="py-3 px-4">Phone</th>
+                  <th class="py-3 px-4">Product Interest</th>
+                  <th class="py-3 px-4">Requested Slot</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${calls.map(c => `
                 <tr class="border-b border-gray-100 hover:bg-slate-50 transition">
                   <td class="py-3 px-4 font-semibold text-slate-900">${escapeHtml(c.buyer_name || 'Buyer')}</td>
                   <td class="py-3 px-4 font-mono text-slate-600">+${escapeHtml(String(c.buyer_phone || '').replace(/\D/g, ''))}</td>
@@ -4225,8 +4248,9 @@
                   </td>
                 </tr>
               `).join('')}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         `;
       } catch (err) {
         container.innerHTML = `<div class="py-6 text-center text-xs text-rose-500">Error: ${escapeHtml(err.message)}</div>`;
