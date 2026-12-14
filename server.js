@@ -4993,6 +4993,10 @@ app.get(['/login', '/signup', '/forgot-password'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'login.html'));
 });
 
+app.get('/privacy', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'privacy.html'));
+});
+
 app.get(['/admin', '/admin/*', '/superadmin', '/superadmin/*'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'catalog-admin.html'));
 });
