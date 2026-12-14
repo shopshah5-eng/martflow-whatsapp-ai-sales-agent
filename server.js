@@ -991,18 +991,24 @@ async function handleOrgIncomingMessage(orgId, msg, activeSock) {
   }
 
   // Phone ownership is not proof of an authenticated catalogue-admin role.
-  // Keep the read-only list and undo of a knowledge note, but block all other
-  // legacy founder catalogue/import/website actions until a verified identity
-  // and permission model is available. Mode controls above remain available.
+  // Keep the read-only list and undo of a knowledge note, block legacy founder
+  // catalogue/import/website commands, and let normal chat/test messages from
+  // the owner's phone pass through to the AI sales engine.
+  const isLegacyCatalogCommand = Boolean(content?.documentMessage || content?.imageMessage) ||
+    /^(?:add|price|out|in|remove|delete|website|sync|import|update|edit|clear|reset|stock|offers?)\s*:/i.test(cmd) ||
+    /^(?:yes|haan|ha|confirm|ok|y|undo|revert|sync|sync\s+products?|refresh\s+catalog)$/i.test(cmd) ||
+    /(?:change|update|edit|set|add|remove|delete|daal\s*do|hatao|badlo|khatam)\s+(?:the\s+)?(?:price|rate|mrp|product|catalogue|catalog|item|stock|offer)/i.test(cmd);
+
   if (isFounderControl && cmd !== 'list' && !(cmd === 'undo' && ownerUndoSnapshots.get(orgId)?.action === 'knowledge')) {
-    if (cmd || content?.documentMessage) {
-      await activeSock.sendMessage(rawRemote, { text: 'Catalogue changes and imports via WhatsApp are disabled. Please use an authorized catalogue administrator.' });
+    if (isLegacyCatalogCommand) {
+      const sent = await activeSock.sendMessage(rawRemote, { text: 'Catalogue changes and imports via WhatsApp are disabled. Please use an authorized catalogue administrator.' });
+      if (sent?.key?.id) botSentMsgIds.add(sent.key.id);
+      return;
     }
-    return;
   }
   // Retained for read-only listing and knowledge-note undo; mutation branches
-  // are unreachable through the guard above.
-  if (isFounderControl) {
+  // are unreachable through the guard above, while casual messages fall through.
+  if (isFounderControl && (cmd === 'list' || (cmd === 'undo' && ownerUndoSnapshots.get(orgId)?.action === 'knowledge'))) {
     const trimmedText = (incomingText || '').trim();
     const lowerCmd = trimmedText.toLowerCase();
 
