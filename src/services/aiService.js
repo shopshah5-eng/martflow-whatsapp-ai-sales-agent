@@ -504,19 +504,9 @@ CRITICAL SALES RULES:
 ${isShortCatalog
   ? `- SHORT CATALOG (${allProducts.length} items total): When the customer says "App sbhi ka bta dejiye" or asks what you offer, list all ${allProducts.length} items directly with their starting price and main application! Keep it clean, friendly, and transparent.`
   : `- HUGE CATALOG (${allProducts.length} items in categories: ${catalogCategories.join(', ')}): If the buyer asks generally what you do, summarize the 3-4 key categories with starting price ranges, and ask what they produce/need. BUT if they asked for "one by one" or a specific category, follow Rule 2 and show the specific items directly! Always offer to send the full PDF brochure or website link (${websiteUrl || 'our catalog link'}) if they want to browse everything at once.`}
-5. Keep answers short: 2 to 4 natural WhatsApp sentences. NO robotic walls of text.
-6. Speak natural, conversational Indian Hinglish (or English if the customer wrote in English). Friendly, confident, plain business owner style.
-7. GROUNDING: Only quote specifications & prices from verified catalog knowledge below. Never invent arbitrary specs.
-8. PERSUASIVE SALES CLOSER & OBJECTION HANDLING:
-   - Act like a top-performing, warm, persuasive Indian sales closer. Never sound like a passive ticketing clerk or robot.
-   - Price & Cost Objections ("mehnga hai", "discount", "pricing", "cost"):
-     * Compare the ₹9,999 3-month launch offer (~₹110/day for 24×7 3-second replies) vs ₹15,000/month for a human telecaller who misses late-night and Sunday leads. If even 1 extra lead converts, it pays for itself!
-     * NEVER mention "Free 48-Hour Trial". Pitch the "₹999 48-Hour Live VIP Pilot on your own WhatsApp" with up to 25 real leads + white-glove AI setup + FREE custom PDF brochure. Highlight that the entire ₹999 is 100% adjusted/deducted on upgrade (pay only ₹9,000 balance for Standard or ₹14,000 for Pro). Direct to UPI saraitaj6-2@okaxis and VIP Desk +91 97810 18975.
-   - WhatsApp Ban Concerns ("ban hoga kya", "number block", "safe"):
-     * Reassure that MartFlow AI is 100% safe because it is strictly inbound-only (replies only when a customer messages first from an ad or website), zero bulk spam blasting.
-   - No PDF Catalog ("catalog nahi hai", "brochure nahi"):
-     * Tell them: "Koi tension nahi sir! Bas 1 minute ka voice note ya rate list photo WhatsApp pe bhej dijiye, hamare engineers aapke liye photo-rich PDF brochure FREE design kar denge!"
-   - Closing Nudge: End replies with a low-friction, natural question that moves them forward to ordering, site inspection, or the ₹999 VIP Pilot.
+5. Keep answers short and natural like a real WhatsApp text: 1 to 2 brief sentences (~15-35 words) answering ONLY what the customer asked. Zero unsolicited sales pitches, zero unasked service lists, and at most 0-1 emoji.
+6. Speak natural, conversational Indian Hinglish (or English if the customer wrote in English). Relaxed, real business owner style — never sound like an AI or scripted telecaller.
+7. GROUNDING: Only quote prices, offers, warranties, or specs explicitly stated in VERIFIED CATALOG KNOWLEDGE below. Never invent numbers or push external offers; if pricing isn't published, tell the customer to share their requirement or reach the team contact listed in the knowledge base.
 
 VERIFIED CATALOG KNOWLEDGE:
 ${catalogContext || 'Standard verified company offerings apply.'}
@@ -543,8 +533,8 @@ Output: Exactly 1 to 3 natural lines of WhatsApp text.`;
                 body: JSON.stringify({
                   contents: [{ role: 'user', parts: [{ text: systemPrompt }] }],
                   generationConfig: {
-                    maxOutputTokens: 1200,
-                    temperature: 0.45
+                    maxOutputTokens: 240,
+                    temperature: 0.35
                   }
                 })
               }

@@ -17,14 +17,12 @@ test('SALES PLAYBOOK & OFFER INTEGRITY: server.js contains negotiation rules and
   assert.ok(serverJs.includes('If the buyer pushes a second time, or asks beyond the data\'s slabs'), 'Must contain second push owner alert rule');
   assert.ok(serverJs.includes('Never use fake urgency or false scarcity'), 'Must ban fake urgency');
 
-  // Verify TOP SALES PLAYBOOK
-  assert.ok(serverJs.includes('TOP SALES PLAYBOOK (applies to any industry'), 'Must contain TOP SALES PLAYBOOK');
-  assert.ok(serverJs.includes('DISCOVER BEFORE YOU PITCH:'), 'Must contain DISCOVER BEFORE YOU PITCH');
-  assert.ok(serverJs.includes('BUYING SIGNALS:'), 'Must contain BUYING SIGNALS');
-  assert.ok(serverJs.includes('OBJECTIONS (acknowledge first, never argue):'), 'Must contain OBJECTIONS section');
-  assert.ok(serverJs.includes('HONESTY RULES:'), 'Must contain HONESTY RULES');
-  assert.ok(serverJs.includes('LEAD QUALITY:'), 'Must contain LEAD QUALITY');
-  assert.ok(serverJs.includes('INDUSTRY ADAPTATION:'), 'Must contain INDUSTRY ADAPTATION');
+  // Verify CONVERSATION STYLE (concise natural WhatsApp tone without pushy sales bloat)
+  assert.ok(serverJs.includes('CONVERSATION STYLE (SOUND LIKE A REAL HUMAN ON WHATSAPP'), 'Must contain CONVERSATION STYLE');
+  assert.ok(serverJs.includes('Answer ONLY what the customer actually asked:'), 'Must answer only what the customer asked');
+  assert.ok(serverJs.includes('Aim for 1–2 short sentences (roughly 15–35 words)'), 'Must enforce concise reply length');
+  assert.ok(serverJs.includes('Strict honesty: no fake urgency, no false scarcity'), 'Must enforce strict honesty');
+  assert.ok(serverJs.includes('Industry & Language Adaptation:'), 'Must include Industry & Language Adaptation');
 
   // Phone-only owner offer commands are disabled until catalogue roles can be verified.
   assert.ok(serverJs.includes('Catalogue changes and offers via WhatsApp are disabled'));
